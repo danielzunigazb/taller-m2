@@ -34,8 +34,8 @@ Requisitos (Arch): `base-devel openssl cjson libevent libpng libjpeg-turbo ffmpe
 SDL3 solo se necesita para compilar la app de referencia.
 
 ```sh
-git clone https://github.com/danielzunigazb/taller-m2.git
-cd taller-m2/xtool
+git clone https://github.com/danielzunigazb/xtool-m2-linux.git
+cd xtool-m2-linux/xtool
 make web
 ./build/xtool-web          # abre http://127.0.0.1:8173/
 ```

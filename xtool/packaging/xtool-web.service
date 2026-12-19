@@ -3,8 +3,8 @@ Description=Mesa xTool M2: servidor web local (http://127.0.0.1:8173/)
 
 [Service]
 # xtool-web busca web/ y assets/ en xtool/. Ajusta ambas rutas si clonaste en otro lugar.
-WorkingDirectory=%h/taller-m2/xtool
-ExecStart=%h/taller-m2/xtool/build/xtool-web
+WorkingDirectory=%h/xtool-m2-linux/xtool
+ExecStart=%h/xtool-m2-linux/xtool/build/xtool-web
 Restart=on-failure
 # Si el kernel mata al generador de tinta por falta de memoria, el servicio sigue vivo (por omisión systemd lo pararía
 # entero y la web perdería la conexión con la M2 y los trabajos preparados).

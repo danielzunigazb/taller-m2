@@ -20,8 +20,8 @@ On Arch Linux, install `base-devel openssl cjson libevent libpng libjpeg-turbo f
 SDL3 is only needed for the reference desktop app.
 
 ```sh
-git clone https://github.com/danielzunigazb/taller-m2.git
-cd taller-m2/xtool
+git clone https://github.com/danielzunigazb/xtool-m2-linux.git
+cd xtool-m2-linux/xtool
 make web
 ./build/xtool-web
 ```
