@@ -106,7 +106,7 @@
     }
   }
 
-  async function command(action, id, present = false) {
+  async function command(action, id, instance, present = false) {
     if (sent && action !== 'stop') throw new Error(uiText('Ya se está enviando un mando.'));
     sent = true;
     problem = '';
@@ -114,7 +114,8 @@
     try {
       const response = await fetch('/api/laser', {
         method: 'POST',
-        headers: {'X-Mesa': 'laser', 'X-Mesa-Action': action, 'X-Mesa-Plan': id, 'X-Mesa-Present': present ? 'yes' : 'no'},
+        headers: {'X-Mesa': 'laser', 'X-Mesa-Action': action, 'X-Mesa-Plan': id,
+          'X-Mesa-Instance': instance ?? '', 'X-Mesa-Present': present ? 'yes' : 'no'},
       });
       if (!response.ok) throw new Error(uiText(await response.text()));
     } catch (error) {
@@ -127,9 +128,11 @@
 
   for (const [action, button] of Object.entries(buttons)) {
     button.addEventListener('click', async () => {
+      const {plan, instance} = current;
+      const present = check.checked;
       try {
         if (action === 'start' || action === 'resume') await window.designLive?.stop();
-        await command(action, current.plan, check.checked);
+        await command(action, plan, instance, present);
       } catch (error) {
         problem = error.message;
         render();

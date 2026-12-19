@@ -37,8 +37,8 @@ Base: `http://127.0.0.1:8173`. Es la API **interna** de la interfaz web, no un c
 
 | Ruta | Descripción |
 |---|---|
-| `POST /api/capture` | Foto nueva de la mesa, rectificada (JPEG 864×678). Devuelve `X-Mesa-Captura` (id) |
-| `POST /api/review` | Segunda foto para comparar con la anterior. Cabeceras: `X-Mesa-Captura`, `X-Mesa-Plan`. Responde `X-Mesa-Material: igual` o `cambio` |
+| `POST /api/capture` | Foto nueva de la mesa, rectificada (JPEG 864×678). Devuelve `X-Mesa-Captura`, un identificador opaco que caduca al reiniciar |
+| `POST /api/review` | Segunda foto para comparar con la anterior. Cabecera `X-Mesa-Captura`; al revisar un plan, también `X-Mesa-Plan` y `X-Mesa-Instance`. Responde `X-Mesa-Material: igual` o `cambio` |
 | `POST /api/surface` | Reconoce los bordes en la captura indicada por `X-Mesa-Captura` (409 si ya no es la última). JSON `{found, cx, cy, w, h, angle, area}` o `{found:false, reason}`. Las medidas se devuelven sin margen de corte. |
 | `POST /api/machine/photo` | Captura de una cámara: `X-Mesa-Camera: far \| near \| side` |
 
@@ -48,7 +48,7 @@ Base: `http://127.0.0.1:8173`. Es la API **interna** de la interfaz web, no un c
 |---|---|
 | `POST /api/design/preview` | Cuerpo: SVG, PNG o JPG. Cabeceras: `X-Mesa-Format` (`svg`/`image`), `-Operation` (`cut`, solo SVG, o `engrave`), `-X`, `-Y`, `-Width`, `-Rotation` (−180…180, solo SVG), `-Thickness` (0–30), `-Power`, `-Speed`, `-Passes` (1–10), `-Method` (`threshold`/`dither`), `-Pitch` (0,2–0,6), `-Threshold`, `-Captura`. Devuelve SVG de la vista previa con `X-Mesa-Seconds` y `X-Mesa-Plan` |
 | `POST /api/color/preview` | Cuerpo: PNG/JPG. `X-Mesa-X`, `-Y`, `-Width`, `-Captura`. Devuelve PNG de vista previa con `X-Mesa-Plan`, `X-Mesa-Bounds` (`x,y,w,h` en mm) y `X-Mesa-Ink-Helper` (`yes`/`no`: hay generador de tinta) |
-| `POST /api/color/prepare` | `X-Mesa-Plan`. Comprueba módulo y cartucho y toma una captura; no mide ni envía nada |
+| `POST /api/color/prepare` | `X-Mesa-Plan`, `X-Mesa-Instance`. Comprueba módulo y cartucho y toma una captura; no mide ni envía nada |
 | `GET /api/color/source?plan=…` | PNG RGB8 del borrador |
 | `GET /api/color/draft?plan=…` | JSON del borrador (`paquete_para_firmware:false`) |
 
@@ -61,7 +61,7 @@ Los id de plan son por arranque del servidor; no valen tras reiniciar. Los de co
 El seguimiento compara tanto el plan como la instancia porque los números de plan se reutilizan al reiniciar.
 Fases: `idle`, `preparing`, `ready`, `starting`, `running`, `paused`, `stopping`, `stopped`, `finished`, `failed`, `unknown`.
 
-`POST /api/laser` con `X-Mesa: laser`, `X-Mesa-Plan` (debe ser el plan actual; los de color empiezan por `c`) y `X-Mesa-Action`:
+`POST /api/laser` con `X-Mesa: laser`, `X-Mesa-Plan` (debe ser el plan actual; los de color empiezan por `c`), `X-Mesa-Instance` (debe coincidir con el arranque actual) y `X-Mesa-Action`:
 
 | Acción | Requisitos adicionales |
 |---|---|

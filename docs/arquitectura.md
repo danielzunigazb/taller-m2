@@ -88,14 +88,17 @@ Todos los módulos usan `'use strict'` y un bloque propio `{ … }` para no pisa
 
 | Clave | Contenido |
 |---|---|
-| `localStorage` `m2.projects.v2`, `m2.active.v2` | Lista de proyectos y el activo |
-| IndexedDB `taller-m2` / `files` | `doc:<id>` (objetos, foto, máscara, objetivo, ajustes) y `font:<nombre>` (fuentes subidas) |
+| `localStorage` `m2.active.v2`, `m2.projects.v2` | Último proyecto abierto e índice antiguo, leído al migrar |
+| IndexedDB `taller-m2` / `files` | `m2.projects.v2` (índice con versiones), `doc:<id>` (objetos, foto, máscara, objetivo, ajustes) y `font:<nombre>` (fuentes subidas) |
 | `localStorage` `m2.presets.v1` | Materiales guardados por ti |
 | `localStorage` `m2.job.v1` | Inicio/fin del último trabajo para el seguimiento |
 | `localStorage` `m2.fonts.local.v1` | Lista de fuentes del sistema |
 | `localStorage` `m2.language` | Preferencia de idioma (`es` o `en`) |
 | `localStorage` `m2.notifications.v1` | Últimos 200 avisos, hora de recepción, origen y mensaje |
 | `sessionStorage` `m2.laser.dismissed` | Identificador del aviso de trabajo cerrado en esta pestaña; se conserva al recargar |
+
+El índice y sus documentos se actualizan en una sola transacción. Las pestañas avisan de cambios a través de
+`BroadcastChannel`; el autoguardado comprueba la versión del documento antes de escribir.
 
 El seguimiento activo refleja el estado del servidor. En **Procesar**, el resultado de un trabajo terminado solo se muestra
 si corresponde al plan del diseño actual. Los avisos se registran aparte; cerrar uno no cambia el estado de la M2.

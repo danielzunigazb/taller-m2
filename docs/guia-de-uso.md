@@ -1,6 +1,6 @@
 # Guía de uso
 
-Todo lo que se ve en pantalla está en español y funciona en local. Pensada para pantalla completa de escritorio
+La interfaz funciona en local y está disponible en español e inglés. Pensada para pantalla completa de escritorio
 (botón **Pantalla completa**; `Esc` sale).
 
 Si prefieres ver primero las pantallas, empieza por [Flujos ilustrados](flujos.md). Elige **Español** o **English**
@@ -16,8 +16,9 @@ en la cabecera; el navegador recuerda la elección. Al cambiar se recarga la int
 - **Barra de trabajo**: aparece en cualquier pantalla cuando hay un trabajo (estado, avance, **Ver trabajo**, **Iniciar láser**,
   **Pausar**, **Reanudar**, **Parar**).
 
-Los proyectos viven **en tu navegador** (`localStorage` + IndexedDB): no hay cuenta ni sincronización. Exporta un `.m2p`
-para guardarlos fuera o moverlos de equipo.
+Los proyectos se guardan en **IndexedDB en tu navegador**, sin cuenta ni sincronización entre equipos. Si dos pestañas
+editan el mismo proyecto, la segunda en guardar recibe un aviso y puede exportar sus cambios como `.m2p`. El mismo
+formato sirve para copiar los proyectos a otro equipo.
 
 ## 2. Nuevo proyecto (asistente)
 
@@ -115,8 +116,8 @@ rapidez de 3 mm/s (corte) u 8 mm/s (grabado) a 100 mm/s, hasta 10 pasadas, groso
 
 La M2 **no informa de su avance**: el porcentaje, el tiempo restante y la posición de la mira se **calculan por tiempo** a
 partir de la duración estimada. Úsalos como guía y mira la pieza. Puedes salir a Mantenimiento y volver: pulsar la pestaña
-de tu proyecto te lleva al seguimiento. Mientras haya un trabajo activo no se puede abrir otro proyecto. Si recargas la
-página a mitad de un trabajo, solo se mostrará el tiempo transcurrido.
+de tu proyecto te lleva al seguimiento. Mientras haya un trabajo activo no se puede abrir otro proyecto. Al recargar,
+el navegador recupera el tiempo y la estimación que tenía guardados para ese trabajo, pero pierde la vista animada del trazado.
 
 ## 5. Imprimir a color
 
@@ -162,7 +163,8 @@ el **ayudante externo** `oracle/ink_job.py` (Wine + ImageMagick), que se busca e
 `oracle/ink_job.py` o `../../oracle/ink_job.py`; sin él, la web te lo dice y no mide nada. Un `XTOOL_INK_HELPER` válido también
 se respeta si `XTOOL_INK_NATIVE` no está definida.
 
-*Solo guardar un borrador (no imprime)* sigue disponible: descarga el PNG RGB8 y un JSON con la colocación sin tocar la M2.
+*Solo guardar un borrador (no imprime)* comprueba el cartucho y toma una foto. Puedes descargar el PNG RGB8 y un JSON
+con la colocación sin medir la altura ni cargar un trabajo.
 
 ## 6. Dividir una hoja
 

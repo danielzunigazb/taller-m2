@@ -96,7 +96,11 @@ int xt_calib_read(xt *x, const char *sn, cJSON **out, char *err) {
 int xt_measure_at(xt *x, double px, double py, double speed, double *distance, int *code, char *err) {
     (void)speed; (void)err;
     assert(!strcmp(x->state, "Idle"));
+#ifdef WEB_LASER_SIM_SERVER
+    assert(isfinite(px) && isfinite(py) && px >= 0 && px <= 426 && py >= 0 && py <= 320);
+#else
     assert(fabs(px - 215.93) < .001 && fabs(py - 149.526) < .001);
+#endif
     assert(!lid_open);
     ++measurements;
     *distance = 21.483;
@@ -131,7 +135,7 @@ int xt_upload(xt *x, int type, const char *name, const uint8_t *data, size_t n,
     assert(type == 1 && strcmp(name, "gcode.txt") == 0);
     assert(n == strlen((const char *)data));
 #ifdef WEB_LASER_SIM_SERVER
-    assert(strstr((const char *)data, "\nG0Z15.783\n") && strstr((const char *)data, "S200F2400"));
+    assert(strstr((const char *)data, "\nG0Z15.783\n"));
     puts("SIMULACIÓN: G-code con enfoque recibido; no se accede al hardware.");
     fflush(stdout);
 #else

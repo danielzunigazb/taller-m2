@@ -61,7 +61,7 @@ Ambos servidores usan `127.0.0.1:8173`. Si el servidor real está en uso, consul
 3. Eliges **qué hacer** (grabar, cortar, grabar y cortar, imprimir a color) y un **material** de referencia.
 4. El **editor** (432 × 339 mm) abre con tu foto de fondo; dibujas o importas SVG, PNG o JPG.
 5. **Procesar** calcula el trazado, lo muestra sobre el **vídeo en vivo** y exige que **tú** confirmes que coincide con la pieza.
-6. Confirma tu presencia → *Medir y preparar* (enfoque y carga) → *Iniciar láser* o *Iniciar impresión*. **Parar** queda a mano durante el trabajo.
+6. Comprueba la posición con otra foto y confirma tu presencia → *Medir y preparar* (enfoque y carga) → *Iniciar láser* o *Iniciar impresión*. **Parar** queda a mano durante el trabajo.
 7. Comprueba la pieza al terminar. La barra muestra el seguimiento del trabajo; **Notificaciones** conserva los avisos con hora local.
 
 Guía completa: [`docs/guia-de-uso.md`](docs/guia-de-uso.md).

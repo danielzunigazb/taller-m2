@@ -379,13 +379,18 @@ static void machine_photo(struct evhttp_request *req, Mesa *mesa, const char *ca
     free(jpg);
 }
 
+static void capture_token(const Mesa *mesa, char *token, size_t size) {
+    snprintf(token, size, "%s:%lu", mesa->instance, mesa->capture_id);
+}
+
 static void capture(struct evhttp_request *req, Mesa *mesa, bool review) {
     const struct evkeyvalq *request = evhttp_request_get_input_headers(req);
     const char *generation = evhttp_find_header(request, "X-Mesa-Captura");
     const char *plan = evhttp_find_header(request, "X-Mesa-Plan");
+    const char *instance = evhttp_find_header(request, "X-Mesa-Instance");
     bool color = plan && plan[0] == 'c';
-    char expected[32];
-    snprintf(expected, sizeof expected, "%lu", mesa->capture_id);
+    char expected[96];
+    capture_token(mesa, expected, sizeof expected);
     if (review && (!mesa->has_baseline || !generation || strcmp(generation, expected))) {
         message(req, 409, "Esta foto ya no es la que está en revisión. Toma otra y vuelve a alinear.");
         return;
@@ -395,7 +400,7 @@ static void capture(struct evhttp_request *req, Mesa *mesa, bool review) {
         snprintf(expected_plan, sizeof expected_plan, color ? "c%lu" : "%lu", color ? mesa->color_id : mesa->plan_id);
         bool valid = color ? mesa->color.png && mesa->color_capture == mesa->capture_id
                            : mesa->plan.gcode && mesa->design_capture == mesa->capture_id;
-        if (!valid || strcmp(plan, expected_plan)) {
+        if (!valid || strcmp(plan, expected_plan) || !instance || strcmp(instance, mesa->instance)) {
             message(req, 409, "Este trazado ya no coincide con la foto. Vuelve a colocarlo y calcularlo.");
             return;
         }
@@ -437,7 +442,7 @@ static void capture(struct evhttp_request *req, Mesa *mesa, bool review) {
         mesa->baseline = fresh;
         mesa->has_baseline = true;
         ++mesa->capture_id;
-        snprintf(expected, sizeof expected, "%lu", mesa->capture_id);
+        capture_token(mesa, expected, sizeof expected);
     } else if (plan && *plan) {
         if (color) mesa->color_reviewed_at = time(NULL);
         else mesa->reviewed_at = time(NULL);
@@ -474,8 +479,8 @@ static void design_preview(struct evhttp_request *req, Mesa *mesa) {
         ++mesa->plan_id;
         mesa->reviewed_at = 0;
         const char *generation = evhttp_find_header(headers, "X-Mesa-Captura");
-        char estimated[32], expected[32], id[32];
-        snprintf(expected, sizeof expected, "%lu", mesa->capture_id);
+        char estimated[32], expected[96], id[32];
+        capture_token(mesa, expected, sizeof expected);
         mesa->design_capture = mesa->has_baseline && generation && !strcmp(generation, expected)
             ? mesa->capture_id : 0;
         snprintf(estimated, sizeof estimated, "%.0f", plan.seconds);
@@ -538,8 +543,8 @@ static void color_preview(struct evhttp_request *req, Mesa *mesa) {
     mesa->color_reviewed_at = 0;
     mesa->color_prepared = false;
     const char *capture = evhttp_find_header(headers, "X-Mesa-Captura");
-    char expected[32], id[32], rectangle[160];
-    snprintf(expected, sizeof expected, "%lu", mesa->capture_id);
+    char expected[96], id[32], rectangle[160];
+    capture_token(mesa, expected, sizeof expected);
     mesa->color_capture = mesa->has_baseline && capture && !strcmp(capture, expected) ? mesa->capture_id : 0;
     snprintf(id, sizeof id, "c%lu", mesa->color_id);
     snprintf(rectangle, sizeof rectangle, "%.6f,%.6f,%.6f,%.6f", plan.x, plan.y, plan.w, plan.h);
@@ -645,9 +650,12 @@ static void color_prepare(struct evhttp_request *req, Mesa *mesa) {
         message(req, 403, "Abre la preparación de color desde Taller M2.");
         return;
     }
-    const char *id = evhttp_find_header(evhttp_request_get_input_headers(req), "X-Mesa-Plan");
+    const struct evkeyvalq *headers = evhttp_request_get_input_headers(req);
+    const char *id = evhttp_find_header(headers, "X-Mesa-Plan");
+    const char *instance = evhttp_find_header(headers, "X-Mesa-Instance");
     time_t now = time(NULL);
-    if (!current_color(mesa, id) || !mesa->has_baseline || mesa->color_capture != mesa->capture_id ||
+    if (!instance || strcmp(instance, mesa->instance) || !current_color(mesa, id) ||
+        !mesa->has_baseline || mesa->color_capture != mesa->capture_id ||
         !mesa->color_reviewed_at || now < mesa->color_reviewed_at || now - mesa->color_reviewed_at > 180) {
         message(req, 409, "Vuelve a comprobar la posición de la pieza con una foto nueva.");
         return;
@@ -692,8 +700,8 @@ static void surface_detect(struct evhttp_request *req, Mesa *mesa) {
         return;
     }
     const char *capture = evhttp_find_header(headers, "X-Mesa-Captura");
-    char expected[32];
-    snprintf(expected, sizeof expected, "%lu", mesa->capture_id);
+    char expected[96];
+    capture_token(mesa, expected, sizeof expected);
     if (!mesa->last_jpeg || !capture || strcmp(capture, expected)) {
         message(req, 409, "Toma otra foto: la captura visible ya no coincide con la última de la mesa.");
         return;
@@ -772,6 +780,7 @@ static void laser_action(struct evhttp_request *req, Mesa *mesa) {
     const char *intent = evhttp_find_header(headers, "X-Mesa");
     const char *choice = evhttp_find_header(headers, "X-Mesa-Action");
     const char *id = evhttp_find_header(headers, "X-Mesa-Plan");
+    const char *instance = evhttp_find_header(headers, "X-Mesa-Instance");
     const char *confirmed = evhttp_find_header(headers, "X-Mesa-Present");
     if (!origin || strcmp(origin, "http://127.0.0.1:8173") || !intent || strcmp(intent, "laser") ||
         evbuffer_get_length(evhttp_request_get_input_buffer(req))) {
@@ -784,7 +793,8 @@ static void laser_action(struct evhttp_request *req, Mesa *mesa) {
     unsigned long selected = stage ? (for_ink ? mesa->color_id : mesa->plan_id) : status.plan_id;
     char text[32];
     snprintf(text, sizeof text, for_ink ? "c%lu" : "%lu", selected);
-    if (!id || !selected || strcmp(id, text) || !choice || (!stage && status.ink != for_ink)) {
+    if (!instance || strcmp(instance, mesa->instance) || !id || !selected || strcmp(id, text) ||
+        !choice || (!stage && status.ink != for_ink)) {
         message(req, 409, "El trabajo cambió. Actualiza el estado antes de actuar.");
         return;
     }
@@ -1018,8 +1028,8 @@ static void color_fit(struct evhttp_request *req, Mesa *mesa) {
     }
     const struct evkeyvalq *headers = evhttp_request_get_input_headers(req);
     const char *capture = evhttp_find_header(headers, "X-Mesa-Captura");
-    char expected[32];
-    snprintf(expected, sizeof expected, "%lu", mesa->capture_id);
+    char expected[96];
+    capture_token(mesa, expected, sizeof expected);
     if (!mesa->has_baseline || !mesa->last_jpeg || !capture || strcmp(capture, expected)) {
         message(req, 409, "Toma una foto de la mesa con la capa ya impresa a la vista y vuelve a ajustar.");
         return;

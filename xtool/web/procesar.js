@@ -5,6 +5,8 @@
   const fileInput = $('#design-file');
   const ORDER = {engrave: 0, color: 1, cut: 2};   // grabar primero, cortar al final para que la pieza no se suelte
   let phases = [];
+  let loadRevision = 0;
+  const fileChanged = () => fileInput.dispatchEvent(new Event('change', {bubbles: true}));
 
   function vectorSvg(objs) {
     const subs = objs.flatMap((o) => ed().helpers.worldSubs(o));
@@ -26,7 +28,7 @@
     }
     for (const list of groups.values()) {
       const op = list[0].op, box = vectorSvg(list);
-      out.push({kind: 'svg', op, objs: list, label: uiText`${OPS[op.mode]} de trazos · ${op.power} % · ${op.speed} mm/s · ${op.passes}× · ${list.length} ${list.length === 1 ? 'objeto' : 'objetos'}`,
+      out.push({kind: 'svg', op, objs: list, label: uiText`${OPS[op.mode]} de trazos · ${op.power} % · ${op.speed} mm/s · ${op.passes}× · ${list.length} ${uiText(list.length === 1 ? 'objeto' : 'objetos')}`,
         center: [box.x0 + box.w / 2, box.y0 + box.h / 2], width: Math.max(box.w, 0.5), svg: box.text});
     }
     for (const o of visible.filter(isBitmap)) {
@@ -83,18 +85,28 @@
       o.text.split('\n').forEach((line, i) => ctx.fillText(line, 0, o.size * 0.92 + i * o.size * 1.2));
     }
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('PNG');
     return new File([blob], 'trabajo.png', {type: 'image/png'});
   }
 
   async function load(index) {
+    const revision = ++loadRevision;
     const phase = phases[index];
+    fileInput.value = '';
+    fileChanged();
     if (!phase) return;
-    const file = phase.kind === 'svg' ? new File([phase.svg], 'trabajo.svg', {type: 'image/svg+xml'}) : await bitmapFile(phase);
-    if (phases[index] !== phase || select.value !== String(index) || window.currentPage !== 'diseno' || window.laserController?.active()) return;
-    const transfer = new DataTransfer();
-    transfer.items.add(file);
-    fileInput.files = transfer.files;
-    fileInput.dispatchEvent(new Event('change', {bubbles: true}));
+    const stillSelected = () => revision === loadRevision && select.value === String(index) &&
+      window.currentPage === 'diseno' && !window.laserController?.busy();
+    try {
+      const file = phase.kind === 'svg' ? new File([phase.svg], 'trabajo.svg', {type: 'image/svg+xml'}) : await bitmapFile(phase);
+      if (!stillSelected()) return;
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      fileInput.files = transfer.files;
+    } catch {
+      if (stillSelected()) window.reportDesignPhaseError();
+      return;
+    }
     const set = (name, value) => { $(`#design-${name}`).value = value; };
     set('operation', phase.op.mode);
     if (phase.op.mode !== 'color') { set('power', phase.op.power); set('speed', phase.op.speed); set('passes', phase.op.passes); }
@@ -103,6 +115,7 @@
     set('width', phase.width.toFixed(2));
     set('rotation', 0);
     if (phase.kind === 'image') { set('method', 'dither'); set('pitch', 0.25); }
+    fileChanged();
     $('#design-operation').dispatchEvent(new Event('input', {bubbles: true}));
     $('#design-x').dispatchEvent(new Event('input', {bubbles: true}));
   }
@@ -116,14 +129,14 @@
     if (previous && phases[Number(previous)]) select.value = previous;
   }
 
-  select.addEventListener('change', () => { if (select.value !== '' && !window.laserController?.active()) load(Number(select.value)); });
+  select.addEventListener('change', () => { if (select.value !== '' && !window.laserController?.busy()) load(Number(select.value)); });
   window.addEventListener('section', () => {
-    if (window.currentPage !== 'diseno' || window.laserController?.active()) return;
+    if (window.currentPage !== 'diseno' || window.laserController?.busy()) return;
     fill();
-    if (phases.length) load(Number(select.value || 0)); else { fileInput.value = ''; fileInput.dispatchEvent(new Event('change', {bubbles: true})); }
+    load(phases.length ? Number(select.value || 0) : -1);
   });
   $('#ed-process').addEventListener('click', () => {
-    if (!window.laserController?.active()) select.selectedIndex = 0;
+    if (!window.laserController?.busy()) select.selectedIndex = 0;
     location.hash = '#diseno';
   });
   window.computePhases = computePhases;

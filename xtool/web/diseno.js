@@ -58,6 +58,7 @@
     info.textContent = message;
     info.dataset.tone = tone;
   }
+  window.reportDesignPhaseError = () => report(uiText('No pude preparar esta fase. Revisa la imagen o la fuente en el editor.'), 'error');
 
   function selectedFormat() {
     const name = file.files[0]?.name ?? '';
@@ -169,7 +170,9 @@
       fitNote.textContent = uiText('Las dos imágenes no pueden superar 8 MB entre las dos.');
       return;
     }
+    const revision = designRevision;
     await live.stop();
+    if (revision !== designRevision || busy) return;
     busy = true;
     fitNoteTouched = true;
     fitNote.dataset.tone = '';
@@ -185,11 +188,13 @@
       if (!response.ok) throw new Error(uiText(await response.text()));
       fit = await response.json();
     } catch (error) {
-      fitNote.dataset.tone = 'alert';
-      fitNote.textContent = error instanceof TypeError ? uiText('No pude conectar con Taller M2.') : error.message;
+      if (revision === designRevision) {
+        fitNote.dataset.tone = 'alert';
+        fitNote.textContent = error instanceof TypeError ? uiText('No pude conectar con Taller M2.') : error.message;
+      }
     }
     busy = false;
-    if (!fit) { render(); return; }
+    if (!fit || revision !== designRevision) { render(); return; }
     field('x').value = fit.x.toFixed(1);
     field('y').value = fit.y.toFixed(1);
     field('width').value = fit.width.toFixed(1);
@@ -207,6 +212,7 @@
   // la escala de la foto (que en el centro de la mesa muestra las cosas ~7 % más pequeñas). Solo vale si la pieza no se movió.
   async function useLastPlacement() {
     if (!file.files[0] || busy || selectedFormat() !== 'image') return;
+    const revision = designRevision;
     busy = true;
     fitNoteTouched = true;
     fitNote.dataset.tone = '';
@@ -218,11 +224,13 @@
       if (!response.ok) throw new Error(uiText(await response.text()));
       last = await response.json();
     } catch (error) {
-      fitNote.dataset.tone = 'alert';
-      fitNote.textContent = error instanceof TypeError ? uiText('No pude conectar con Taller M2.') : error.message;
+      if (revision === designRevision) {
+        fitNote.dataset.tone = 'alert';
+        fitNote.textContent = error instanceof TypeError ? uiText('No pude conectar con Taller M2.') : error.message;
+      }
     }
     busy = false;
-    if (!last) { render(); return; }
+    if (!last || revision !== designRevision) { render(); return; }
     field('x').value = last.x.toFixed(2);
     field('y').value = last.y.toFixed(2);
     field('width').value = last.width.toFixed(2);
@@ -253,14 +261,18 @@
   }
 
   async function takePhoto(check) {
+    const revision = designRevision;
     await live.stop();
+    if (busy || (check && revision !== designRevision)) return;
     busy = true;
     report(check ? uiText('Tomando otra foto para comprobar la posición…') : uiText('Tomando una foto de la mesa…'));
     render();
     try {
       const response = await fetch(check ? '/api/review' : '/api/capture', {
-        method: 'POST', headers: {'X-Mesa': 'foto', 'X-Mesa-Captura': captureId, 'X-Mesa-Plan': check ? planId : ''},
+        method: 'POST', headers: {'X-Mesa': 'foto', 'X-Mesa-Captura': captureId,
+          'X-Mesa-Plan': check ? planId : '', 'X-Mesa-Instance': check ? planInstance : ''},
       });
+      if (check && revision !== designRevision) return;
       if (!response.ok) {
         if (response.status === 409) {
           captureId = '';
@@ -272,9 +284,11 @@
         }
         throw new Error(uiText(await response.text()));
       }
+      const image = await response.blob();
+      if (check && revision !== designRevision) return;
       captureId = response.headers.get('X-Mesa-Captura');
       photo.dataset.capture = captureId ?? '';
-      replaceImage(photo, URL.createObjectURL(await response.blob()));
+      replaceImage(photo, URL.createObjectURL(image));
       field('photo-label').textContent = check ? uiText('Foto de revisión') : uiText('Foto de la cámara superior');
       if (check && response.headers.get('X-Mesa-Material') === 'cambio') {
         invalidate();
@@ -433,14 +447,16 @@
     const color = isColor();
     if (busy || !liveSeen || !visual.checked || !present.checked || !planId || !checked || !window.laserController ||
         (color && (!colorReady || colorReading || !inkHelper))) return;
+    const revision = designRevision;
     busy = true;
     render();
     try {
       await live.stop();
-      await window.laserController.command('stage', planId, true);
+      if (revision !== designRevision) return;
+      await window.laserController.command('stage', planId, planInstance, true);
       checked = false;
       present.checked = false;
-      report(uiText('Preparación solicitada. El seguimiento aparece arriba.'));
+      if (revision === designRevision) report(uiText('Preparación solicitada. El seguimiento aparece arriba.'));
     } catch (error) {
       report(error.message, 'error');
     } finally {
@@ -454,19 +470,23 @@
   fitReference.addEventListener('change', () => { fitNoteTouched = false; render(); });
   $('#design-draft').addEventListener('click', async () => {
     if (busy || !liveSeen || !visual.checked || !planId || !checked || !colorReady || colorReading || prepared) return;
+    const revision = designRevision;
     busy = true;
     render();
     try {
       await live.stop();
-      const response = await fetch('/api/color/prepare', {method: 'POST', headers: {'X-Mesa': 'color', 'X-Mesa-Plan': planId}});
+      if (revision !== designRevision) return;
+      const response = await fetch('/api/color/prepare', {method: 'POST',
+        headers: {'X-Mesa': 'color', 'X-Mesa-Plan': planId, 'X-Mesa-Instance': planInstance}});
       const message = uiText(await response.text());
+      if (revision !== designRevision) return;
       if (!response.ok) throw new Error(message);
       prepared = true;
       field('color-source').href = `/api/color/source?plan=${encodeURIComponent(planId)}`;
       field('color-draft').href = `/api/color/draft?plan=${encodeURIComponent(planId)}`;
       report(message, 'done');
     } catch (error) {
-      report(error.message, 'error');
+      if (revision === designRevision) report(error.message, 'error');
     } finally {
       busy = false;
       render();

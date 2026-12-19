@@ -4,40 +4,66 @@
   const KEY = 'm2.projects.v2', ACTIVE = 'm2.active.v2';
   const tabs = $('#project-tabs');
   const dateFormat = new Intl.DateTimeFormat(uiLanguage, {dateStyle: 'medium', timeStyle: 'short'});
-  let projects = [];
-  const restored = localStorage.getItem(ACTIVE) || '';
+  let legacy = [], restored = '';
+  try {
+    restored = localStorage.getItem(ACTIVE) || '';
+    legacy = JSON.parse(localStorage.getItem(KEY) ?? '[]').filter((p) => p && typeof p.id === 'string');
+  } catch { /* puede no haber índice previo */ }
+  let projects = legacy, activeProject = null;
   let active = '';
   let loading = false, adding = false, saveTimer = 0;
-  let revision = 0, savedRevision = 0, saveFailed = false;
+  let revision = 0, savedRevision = 0, saveFailed = false, saving = null;
+  let docVersion = 0;
   const saveError = uiText('No se pudo guardar. Vuelve a intentar o exporta el proyecto.');
-  try { projects = JSON.parse(localStorage.getItem(KEY) ?? '[]').filter((p) => p && typeof p.id === 'string'); } catch { projects = []; }
+  const conflict = uiText('El proyecto cambió en otra pestaña. Exporta tus cambios para conservarlos.');
+  const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('m2.projects') : null;
 
   // ---- documentos en IndexedDB (imágenes incluidas)
   const database = new Promise((resolve) => {
-    const request = indexedDB.open('taller-m2', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('files');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
+    try {
+      const request = indexedDB.open('taller-m2', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('files');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null);
+    } catch { resolve(null); }
   });
-  async function store(mode, run) {
+  // El índice y los documentos comparten transacción. El índice anterior se usa hasta la primera escritura.
+  async function withIndex(mode, run) {
     const db = await database;
     if (!db) return null;
     return new Promise((resolve) => {
       try {
         const transaction = db.transaction('files', mode);
-        const request = run(transaction.objectStore('files'));
-        transaction.oncomplete = () => resolve(request.result ?? null);
+        const files = transaction.objectStore('files');
+        let result;
+        const request = files.get(KEY);
+        request.onsuccess = () => {
+          try { result = run(files, request.result ?? legacy); }
+          catch { transaction.abort(); }
+        };
+        transaction.oncomplete = () => resolve(result ?? null);
         transaction.onabort = () => resolve(null);
       } catch { resolve(null); }
     });
   }
-  const putDoc = (id, doc) => store('readwrite', (s) => s.put(doc, `doc:${id}`));
-  const getDoc = (id) => store('readonly', (s) => s.get(`doc:${id}`));
-  const dropDoc = (id) => store('readwrite', (s) => s.delete(`doc:${id}`));
 
-  const current = () => projects.find((p) => p.id === active);
-  const busyLaser = () => Boolean(window.laserController?.active());
-  const persist = () => { localStorage.setItem(KEY, JSON.stringify(projects)); localStorage.setItem(ACTIVE, active); };
+  const current = () => activeProject;
+  const busyLaser = () => Boolean(window.laserController?.busy());
+
+  async function refreshProjects() {
+    const index = await withIndex('readonly', (_, index) => index);
+    if (!index) return;
+    projects = index;
+    activeProject = index.find((p) => p.id === active) ?? activeProject;
+    renderTabs();
+    renderHome();
+    renderSaveState();
+  }
+
+  async function publishProjects() {
+    changes?.postMessage('change');
+    await refreshProjects();
+  }
 
   function renderState(text) {
     const project = current();
@@ -46,34 +72,44 @@
   }
 
   function renderSaveState() {
-    renderState(saveFailed ? saveError : revision !== savedRevision ? uiText('Guardando…') : uiText('Guardado'));
+    renderState(saveFailed || (revision !== savedRevision ? uiText('Guardando…') : uiText('Guardado')));
   }
 
   async function saveNow() {
+    while (saving) await saving;
     const project = current();
     if (!project || revision === savedRevision) return true;
     const savingRevision = revision;
-    const doc = window.editor.getDoc();
-    const count = doc.objs.length;
-    if (await putDoc(project.id, doc) === null) {
-      saveFailed = true;
+    const doc = structuredClone(window.editor.getDoc());
+    saving = (async () => {
+      const updated = await withIndex('readwrite', (files, index) => {
+        const latest = index.find((p) => p.id === project.id);
+        if (!latest || (latest.version ?? 0) !== docVersion) return false;
+        const updated = {...latest, updated: Date.now(), count: doc.objs.length, version: docVersion + 1};
+        files.put(doc, `doc:${project.id}`);
+        files.put(index.map((p) => p.id === project.id ? updated : p), KEY);
+        return updated;
+      });
+      if (!updated) {
+        saveFailed = updated === false ? conflict : saveError;
+        renderSaveState();
+        return false;
+      }
+      if (active === project.id) {
+        activeProject = updated;
+        docVersion = updated.version;
+        savedRevision = savingRevision;
+        saveFailed = false;
+      }
       renderSaveState();
-      return false;
-    }
+      await publishProjects();
+      return revision === savedRevision;
+    })();
     try {
-      project.updated = Date.now();
-      project.count = count;
-      persist();
-    } catch {
-      saveFailed = true;
-      renderSaveState();
-      return false;
+      return await saving;
+    } finally {
+      saving = null;
     }
-    savedRevision = savingRevision;
-    saveFailed = false;
-    renderSaveState();
-    renderHome();
-    return revision === savedRevision;
   }
   window.saveProjectBeforeReload = async () => {
     if (loading) return false;
@@ -104,10 +140,14 @@
       if (id !== active) {
         clearTimeout(saveTimer);
         if (!await saveNow()) {
-          alert(saveFailed ? saveError : uiText('Espera a que se guarden los cambios antes de abrir otro proyecto.'));
+          alert(saveFailed || uiText('Espera a que se guarden los cambios antes de abrir otro proyecto.'));
           return false;
         }
-        const doc = await getDoc(id);
+        const entry = await withIndex('readonly', (files, index) => {
+          const project = index.find((p) => p.id === id);
+          return project && {project, doc: files.get(`doc:${id}`)};
+        });
+        const doc = entry?.doc.result;
         if (!doc) {
           alert(uiText('No se pudo abrir el proyecto guardado.'));
           return false;
@@ -116,6 +156,8 @@
         try { localStorage.setItem(ACTIVE, id); }
         catch { alert(uiText('No se pudo abrir el proyecto guardado.')); return false; }
         active = id;
+        activeProject = entry.project;
+        docVersion = entry.project.version ?? 0;
         window.editor.setDoc(doc);
       }
     } finally {
@@ -137,22 +179,22 @@
     adding = true;
     try {
       if (!await saveNow()) {
-        alert(saveFailed ? saveError : uiText('Espera a que se guarden los cambios antes de abrir otro proyecto.'));
+        alert(saveFailed || uiText('Espera a que se guarden los cambios antes de abrir otro proyecto.'));
         return null;
       }
-      const project = {id: crypto.randomUUID(), name: (name || uiText`Proyecto ${projects.length + 1}`).slice(0, 60), updated: Date.now(), count: doc?.objs?.length ?? 0};
-      if (await putDoc(project.id, doc ?? {v: 1, objs: []}) === null) {
-        alert(saveError);
+      const project = await withIndex('readwrite', (files, index) => {
+        if (index.length >= MAX_PROJECTS) return false;
+        const project = {id: crypto.randomUUID(), name: (name || uiText`Proyecto ${index.length + 1}`).slice(0, 60),
+          updated: Date.now(), count: doc?.objs?.length ?? 0};
+        files.put(doc ?? {v: 1, objs: []}, `doc:${project.id}`);
+        files.put([...index, project], KEY);
+        return project;
+      });
+      if (!project) {
+        alert(project === false ? uiText`Puedes tener como máximo ${MAX_PROJECTS} proyectos abiertos. Cierra uno para crear otro.` : saveError);
         return null;
       }
-      projects.push(project);
-      try { localStorage.setItem(KEY, JSON.stringify(projects)); }
-      catch {
-        projects.pop();
-        await dropDoc(project.id);
-        alert(saveError);
-        return null;
-      }
+      await publishProjects();
       return await open(project.id) ? project : null;
     } finally {
       adding = false;
@@ -166,38 +208,43 @@
   }
   window.addProject = (...args) => add(...args);
 
-  function remove(id) {
+  async function remove(id) {
     const project = projects.find((p) => p.id === id);
     if (!project || loading || busyLaser() || !confirm(uiText`¿Eliminar «${project.name}»? Se borra también todo su contenido guardado.`)) return;
-    projects = projects.filter((p) => p.id !== id);
-    dropDoc(id);
+    const removed = await withIndex('readwrite', (files, index) => {
+      files.delete(`doc:${id}`);
+      files.put(index.filter((p) => p.id !== id), KEY);
+      return true;
+    });
+    if (!removed) { alert(saveError); return; }
     if (active === id) {
       clearTimeout(saveTimer);
       active = '';
+      activeProject = null;
       savedRevision = revision;
       saveFailed = false;
       location.hash = '#inicio';
     }
-    persist();
-    renderTabs();
-    renderHome();
+    await publishProjects();
   }
 
-  function rename(id) {
+  async function rename(id) {
     const project = projects.find((p) => p.id === id);
     const name = project && prompt(uiText('Nombre del proyecto'), project.name);
     if (!name || !name.trim()) return;
-    project.name = name.trim().slice(0, 60);
-    persist();
-    renderTabs();
-    renderHome();
-    renderSaveState();
+    const renamed = await withIndex('readwrite', (files, index) => {
+      if (!index.some((p) => p.id === id)) return false;
+      files.put(index.map((p) => p.id === id ? {...p, name: name.trim().slice(0, 60)} : p), KEY);
+      return true;
+    });
+    if (!renamed) { alert(renamed === false ? conflict : saveError); return; }
+    await publishProjects();
   }
 
   async function saveAs() {
     const project = current();
     if (!project) return;
-    const name = prompt(uiText('Nombre de la copia'), `${project.name} (copia)`);
+    const name = prompt(uiText('Nombre de la copia'), uiText`${project.name} (copia)`);
     if (!name?.trim()) return;
     if (!await saveNow()) return;
     await add(name.trim(), JSON.parse(JSON.stringify(window.editor.getDoc())));
@@ -278,7 +325,7 @@
       const title = document.createElement('strong');
       title.textContent = project.name;
       const detail = document.createElement('span');
-      detail.textContent = `${project.count ?? 0} ${project.count === 1 ? 'objeto' : 'objetos'} · ${dateFormat.format(project.updated)}`;
+      detail.textContent = `${project.count ?? 0} ${uiText(project.count === 1 ? 'objeto' : 'objetos')} · ${dateFormat.format(project.updated)}`;
       openButton.append(title, detail);
       openButton.addEventListener('click', () => open(project.id));
       const del = document.createElement('button');
@@ -328,8 +375,15 @@
 
   renderHome();
   renderTabs();
+  changes?.addEventListener('message', refreshProjects);
+  window.addEventListener('focus', refreshProjects);
   const onEditor = () => ['#editor', '#diseno'].includes(location.hash);
-  open(restored, onEditor()).then((opened) => {
+  const navigate = onEditor();
+  loading = true;
+  refreshProjects().then(() => {
+    loading = false;
+    return open(restored, navigate && onEditor());
+  }).then((opened) => {
     if (!opened && onEditor() && !current()) location.hash = '#inicio';
   });
 }
