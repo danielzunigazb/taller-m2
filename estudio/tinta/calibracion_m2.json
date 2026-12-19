@@ -1,0 +1,10 @@
+{
+  "z_impresion_mm": 29.0,
+  "desfase_total_mm": {
+    "x": 19.73,
+    "y": 2.26
+  },
+  "factor_correccion_escala": 1.0,
+  "pre_expulsion": true,
+  "velocidad_mm_s": 150
+}

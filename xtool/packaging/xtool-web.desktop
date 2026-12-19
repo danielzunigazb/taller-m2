@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=xTool Mesa (web)
+GenericName=Mesa web de la xTool M2
+Comment=Abre la interfaz web de la xTool M2 (el servidor arranca solo al iniciar sesión)
+Exec=xdg-open http://127.0.0.1:8173/
+Terminal=false
+Categories=Graphics;Utility;
+StartupNotify=false
+Icon=xtool-studio

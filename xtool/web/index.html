@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mesa · xTool M2</title>
+  <link rel="stylesheet" href="/mesa.css">
+  <script src="/mesa.js" defer></script>
+  <script src="/maquina.js" defer></script>
+  <script src="/descubrir.js" defer></script>
+  <script src="/video.js" defer></script>
+  <script src="/diseno.js" defer></script>
+  <script src="/laser.js" defer></script>
+  <script src="/mantenimiento.js" defer></script>
+  <script src="/editor.js" defer></script>
+  <script src="/fuentes.js" defer></script>
+  <script src="/formas.js" defer></script>
+  <script src="/asistente.js" defer></script>
+  <script src="/proyectos.js" defer></script>
+  <script src="/trabajo.js" defer></script>
+  <script src="/procesar.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-mesa" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M3 15h18M13 9h4"/></symbol>
+    <symbol id="icon-camera" viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+    <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="icon-fullscreen" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5m0 6v5h-5M4 15v5h5"/></symbol>
+    <symbol id="icon-video" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></symbol>
+  </svg>
+  <header class="top">
+    <div class="top-inner">
+      <div class="product"><span class="product-mark"><svg aria-hidden="true"><use href="#icon-mesa"/></svg></span><strong>Taller M2</strong></div>
+      <nav class="sections" aria-label="Máquina"><a id="nav-maquina" href="#maquina">Máquina</a><a id="nav-control" href="#control">Control</a><a id="nav-mantenimiento" href="#mantenimiento">Mantenimiento</a></nav>
+      <span class="local"><span aria-hidden="true"></span>Aplicación local</span>
+      <button class="secondary fullscreen" id="fullscreen" type="button" hidden><svg aria-hidden="true"><use href="#icon-fullscreen"/></svg><span>Pantalla completa</span></button>
+    </div>
+    <div class="tabbar"><div class="tabbar-inner" role="tablist" aria-label="Proyectos" id="project-tabs"></div></div>
+  </header>
+  <section class="laser-bar" id="laser-bar" aria-label="Trabajo láser" hidden>
+    <div class="laser-inner">
+      <div><strong id="laser-state">Trabajo láser</strong><span id="laser-settings"></span><p id="laser-message" role="status"></p><div class="laser-progress-row" id="laser-progress-row" hidden><progress id="laser-progress" max="100" value="0" aria-label="Avance estimado del trabajo"></progress><span id="laser-eta"></span></div></div>
+      <div class="laser-actions">
+        <label class="verify" id="laser-confirm" hidden><input type="checkbox" id="laser-present"><span>Estoy frente a la M2 y la posición sigue correcta.</span></label>
+        <a class="secondary link-button" id="laser-view" href="#diseno" hidden>Ver trabajo</a>
+        <button type="button" class="secondary" id="laser-start" hidden>Iniciar láser</button>
+        <button type="button" class="secondary" id="laser-pause" hidden>Pausar</button>
+        <button type="button" class="secondary" id="laser-resume" hidden>Reanudar</button>
+        <button type="button" class="danger" id="laser-stop" hidden>Parar</button>
+      </div>
+    </div>
+  </section>
+  <section class="laser-bar maintenance-bar" id="maintenance-bar" aria-label="Mantenimiento activo" hidden>
+    <div class="laser-inner">
+      <div><strong id="maintenance-bar-title">Mantenimiento</strong><p id="maintenance-bar-message"></p></div>
+      <div class="laser-actions">
+        <button type="button" class="secondary" data-maint="guide-off" id="maintenance-guide-stop" hidden>Apagar guía</button>
+        <button type="button" class="danger" data-maint="stop-vibration" id="maintenance-vibration-stop" hidden>Detener calibración</button>
+        <button type="button" class="secondary" data-maint="verify-idle" id="maintenance-verify" hidden>Comprobar reposo</button>
+      </div>
+    </div>
+  </section>
+  <main id="page-inicio">
+    <div class="heading"><div><h1>Inicio</h1><p>Empieza un proyecto o continúa con uno guardado.</p></div></div>
+    <div class="quickstart">
+      <button type="button" class="quick quick-primary" id="quick-new"><strong>Nuevo proyecto</strong><span>Abre un lienzo vacío en una pestaña nueva.</span></button>
+      <label class="quick" for="quick-open"><strong>Abrir archivo</strong><span>SVG, PNG, JPG o un proyecto .m2p exportado.</span><input id="quick-open" type="file" accept=".svg,.png,.jpg,.jpeg,.m2p" hidden></label>
+      <a class="quick" href="#mesa"><strong>Dividir una hoja</strong><span>Cuadrícula de cortes sobre la foto de la mesa.</span></a>
+      <a class="quick" href="#maquina"><strong>Estado de la máquina</strong><span>Cámaras, vídeo en vivo, luces y cabezal.</span></a>
+    </div>
+    <section class="panel recent" id="templates-panel" aria-labelledby="templates-title">
+      <div class="inspector-top"><h2 id="templates-title">Plantillas</h2><p>Empieza con un proyecto armado. Los ajustes de corte son orientativos: pruébalos en un sobrante.</p></div>
+      <div class="quickstart template-grid" id="template-grid"></div>
+    </section>
+    <section class="panel recent" aria-labelledby="recent-title">
+      <div class="inspector-top"><h2 id="recent-title">Proyectos guardados</h2><p>Se guardan en este navegador, incluido el archivo.</p></div>
+      <ul id="recent-list" class="recent-list"></ul>
+      <p id="recent-empty" class="recent-empty">Aún no tienes proyectos. Crea el primero con «Nuevo proyecto» o con el «+» de arriba.</p>
+    </section>
+    <section class="panel steps-help" aria-labelledby="flow-title">
+      <div class="inspector-top"><h2 id="flow-title">Cómo se corta una pieza</h2></div>
+      <ol><li>Crea un proyecto y abre tu archivo.</li><li>Toma una foto y coloca el dibujo sobre la pieza.</li><li>Calcula el trazado y compruébalo con otra foto.</li><li>Mide, prepara e inicia con la tapa cerrada. <strong>Parar</strong> siempre está arriba.</li></ol>
+    </section>
+  </main>
+  <main id="page-mesa" hidden>
+    <div class="heading">
+      <div><h1>Mesa de trabajo</h1><p>Alinea la hoja, divide y revisa el trazado.</p></div>
+      <ol class="steps" aria-label="Progreso">
+        <li id="step-align" aria-current="step"><span>1</span>Alinear</li>
+        <li id="step-review"><span>2</span>Revisar</li>
+      </ol>
+    </div>
+    <div class="workspace">
+      <section class="panel viewer" aria-labelledby="viewer-title">
+        <div class="viewer-bar">
+          <div><h2 id="viewer-title">Vista de la mesa</h2><p id="photo-label">Cámara superior</p></div>
+          <button class="secondary" id="capture"><svg aria-hidden="true"><use href="#icon-camera"/></svg><span>Tomar foto</span></button>
+        </div>
+        <div class="bed" id="bed">
+          <img id="photo" alt="Foto cenital de la mesa de la xTool M2" hidden>
+          <svg id="overlay" viewBox="0 0 432 339" aria-label="Marcar esquina de la hoja" role="button" tabindex="-1" hidden>
+            <g id="cut-lines"></g><g id="corners"></g>
+            <path id="cursor" class="cursor" d="M-4 0H4M0-4V4" hidden/>
+          </svg>
+          <div class="empty" id="empty">
+            <span class="camera-mark"><svg aria-hidden="true"><use href="#icon-camera"/></svg></span>
+            <strong>Aún no hay foto</strong>
+            <p>Coloca la hoja en la mesa y toma una foto para empezar.</p>
+          </div>
+        </div>
+        <div class="viewer-foot">
+          <p id="guide">Aquí aparecerán la hoja y las líneas de corte.</p>
+          <button class="text-button" id="realign" hidden>Volver a alinear</button>
+        </div>
+      </section>
+      <section class="panel inspector" aria-labelledby="job-title">
+        <div class="inspector-top"><h2 id="job-title">Dividir hoja</h2><p id="job-description">Usa los bordes de la hoja y corta solo las líneas interiores.</p></div>
+        <div id="settings">
+          <div class="fields">
+            <div class="field">
+              <label>Columnas</label>
+              <div class="stepper">
+                <button type="button" data-field="columns" data-change="-1" aria-label="Quitar columna"><svg aria-hidden="true"><use href="#icon-minus"/></svg></button>
+                <output id="columns" aria-label="Columnas">4</output>
+                <button type="button" data-field="columns" data-change="1" aria-label="Añadir columna"><svg aria-hidden="true"><use href="#icon-plus"/></svg></button>
+              </div>
+            </div>
+            <div class="field">
+              <label>Filas</label>
+              <div class="stepper">
+                <button type="button" data-field="rows" data-change="-1" aria-label="Quitar fila"><svg aria-hidden="true"><use href="#icon-minus"/></svg></button>
+                <output id="rows" aria-label="Filas">2</output>
+                <button type="button" data-field="rows" data-change="1" aria-label="Añadir fila"><svg aria-hidden="true"><use href="#icon-plus"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <div class="summary">
+            <dl><div><dt>Piezas</dt><dd id="piece-count">8</dd></div><div><dt>Margen</dt><dd>Sin margen</dd></div><div><dt>Tamaño aprox.</dt><dd id="piece-size">Por alinear</dd></div></dl>
+          </div>
+        </div>
+        <div id="review-details" hidden>
+          <p>Compara la foto recién tomada con el trazado. Comprueba las cuatro esquinas y que las líneas lleguen a los bordes.</p>
+          <label class="verify"><input id="confirm-position" type="checkbox"><span>Las líneas coinciden con la hoja.</span></label>
+          <button class="text-button" id="back">Volver a los ajustes</button>
+        </div>
+        <div class="inspector-bottom">
+          <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+          <button class="primary" id="review" disabled><span>Revisar trabajo</span><svg aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+          <p class="footnote" id="action-help">Marca las cuatro esquinas para revisar.</p>
+        </div>
+      </section>
+    </div>
+    <footer><span>xTool M2</span><span>Preparación y revisión de cortes</span></footer>
+  </main>
+  <main id="page-nuevo" hidden class="wizard">
+    <div class="heading"><div><h1>Nuevo proyecto</h1><p id="wz-sub">Primero mira la mesa: reconozco la superficie y tú confirmas la máscara.</p></div>
+      <button type="button" class="secondary" id="wz-blank">Empezar sin foto</button></div>
+    <ol class="wz-steps" id="wz-steps" aria-label="Pasos"></ol>
+    <div class="wz-grid">
+      <section class="panel wz-view" aria-label="Vista de la mesa">
+        <div class="wz-stage" id="wz-stage">
+          <img id="wz-photo" alt="Foto cenital de la mesa" hidden>
+          <svg id="wz-svg" viewBox="0 0 432 339" hidden aria-label="Máscara de la superficie"><path id="wz-dim" fill-rule="evenodd"/><polygon id="wz-mask"/><g id="wz-handles"></g></svg>
+          <div class="empty" id="wz-empty"><strong>Aún no hay foto de la mesa</strong><p>Coloca la pieza sobre la mesa, cierra la tapa y toma una foto.</p></div>
+        </div>
+        <p class="ed-hint" id="wz-note" role="status"></p>
+      </section>
+      <section class="panel wz-side" aria-live="polite"><div class="inspector-top"><h2 id="wz-title">1. Foto de la mesa</h2><p id="wz-desc"></p></div><div class="wz-body" id="wz-body"></div>
+        <div class="wz-nav"><button type="button" class="secondary" id="wz-back">Atrás</button><button type="button" class="primary" id="wz-next"><span>Siguiente</span><svg aria-hidden="true"><use href="#icon-arrow"/></svg></button></div></section>
+    </div>
+  </main>
+  <main id="page-editor" hidden class="editor-page">
+    <div class="ed-bar">
+      <div class="ed-title"><h1 id="project-title">Proyecto</h1><span id="project-state" class="project-state" role="status"></span></div>
+      <div class="ed-actions">
+        <button type="button" class="secondary" id="ed-undo" title="Deshacer (Ctrl+Z)">Deshacer</button>
+        <button type="button" class="secondary" id="ed-redo" title="Rehacer (Ctrl+Mayús+Z)">Rehacer</button>
+        <button type="button" class="secondary" id="project-rename">Renombrar</button>
+        <button type="button" class="secondary" id="ed-saveas">Guardar como</button>
+        <button type="button" class="secondary" id="ed-export-project">Exportar proyecto</button>
+        <button type="button" class="secondary" id="ed-export-svg">Exportar SVG</button>
+        <button type="button" class="secondary" id="ed-export-png">PNG</button><button type="button" class="secondary" id="ed-export-jpg">JPG</button>
+        <button type="button" class="primary ed-go" id="ed-process"><span>Procesar</span><svg aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+      </div>
+    </div>
+    <div class="ed-grid">
+      <aside class="ed-tools" aria-label="Herramientas"><div id="ed-toolbox"></div><input type="file" id="ed-import" accept=".svg,.png,.jpg,.jpeg,.gif,.bmp,.webp,.m2p" hidden></aside>
+      <section class="ed-stage" aria-label="Lienzo">
+        <div class="ed-stage-bar">
+          <button type="button" class="text-button" id="ed-photo">Tomar foto de la mesa</button>
+          <label class="ed-check"><input type="checkbox" id="ed-bg-show" checked><span>Mostrar foto</span></label>
+          <label class="ed-check"><input type="checkbox" id="ed-snap" checked><span>Imán</span></label>
+          <label class="ed-mix" title="Mezcla entre la foto de la cámara y la simulación del resultado"><span>Cámara</span><input type="range" id="ed-mix" min="0" max="100" value="0" aria-label="Mezcla entre cámara y resultado simulado"><span>Resultado</span></label>
+          <label class="ed-check"><input type="checkbox" id="ed-grid" checked><span>Cuadrícula</span></label>
+          <span class="ed-spacer"></span>
+          <button type="button" class="text-button" id="ed-zoom-out" aria-label="Alejar">−</button>
+          <button type="button" class="text-button" id="ed-zoom-fit">Ajustar</button>
+          <button type="button" class="text-button" id="ed-zoom-in" aria-label="Acercar">+</button>
+        </div>
+        <svg id="ed-svg" viewBox="0 0 432 339" tabindex="0" aria-label="Lienzo de diseño de 432 por 339 milímetros">
+          <rect id="ed-bed" x="0" y="0" width="432" height="339"/>
+          <image id="ed-bg" x="0" y="0" width="432" height="339" preserveAspectRatio="none" hidden/>
+          <g id="ed-gridlines"></g><g id="ed-objs"></g><g id="ed-ui"></g>
+        </svg>
+        <p class="ed-hint" id="ed-hint" role="status"></p>
+      </section>
+      <aside class="ed-side">
+        <section class="panel ed-props" id="ed-props" aria-label="Propiedades"></section>
+        <section class="panel ed-layers" aria-label="Capas y objetos"><div class="inspector-top"><h2>Objetos</h2></div><ul id="ed-layers"></ul></section>
+      </aside>
+    </div>
+  </main>
+  <main id="page-diseno" hidden>
+    <div class="heading"><div><h1>Procesar</h1><p id="design-intro">Coloca un dibujo sobre la pieza y comprueba el recorrido del láser.</p></div><a class="secondary" href="#editor" id="back-editor" role="button">← Volver al editor</a></div>
+    <div class="workspace">
+      <section class="panel viewer" aria-labelledby="design-view-title">
+        <div class="viewer-bar">
+          <div><h2 id="design-view-title">Trazado en la mesa</h2><p id="design-photo-label">Mesa virtual · 432 × 339 mm</p></div>
+          <div class="camera-actions"><button class="secondary" id="design-photo-button"><svg aria-hidden="true"><use href="#icon-camera"/></svg><span>Tomar foto</span></button><button class="secondary" id="design-live" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-video"/></svg><span>Ver en vivo con mi diseño</span></button></div>
+        </div>
+        <div class="bed design-bed" id="design-bed">
+          <img id="design-photo" alt="Foto cenital de la mesa de la M2" hidden>
+          <canvas id="design-live-frame" role="img" aria-label="Vídeo en vivo de la mesa, con el diseño encima" hidden></canvas>
+          <img id="design-preview" alt="Trayectorias con láser del trabajo" hidden>
+          <svg id="job-svg" viewBox="0 0 432 339" hidden aria-hidden="true"><path id="job-rest" fill="none"/><path id="job-done" fill="none"/><circle id="job-head" class="job-head" r="2.4" hidden/></svg>
+          <span class="design-center" id="design-center" aria-hidden="true" hidden></span>
+          <div class="empty" id="design-empty"><strong>Abre un dibujo</strong><p>Elige un archivo para empezar a colocarlo.</p></div>
+        </div>
+        <div class="viewer-foot"><p>Pulsa en la mesa para indicar el centro o escribe las coordenadas.</p></div>
+      </section>
+      <section class="panel inspector" aria-labelledby="design-title">
+        <div class="inspector-top"><h2 id="design-title">Trabajo</h2><p>Usa SVG para trazos y PNG o JPG para grabar o preparar color.</p></div>
+        <section id="job-panel" class="job-panel" aria-label="Trabajo en curso" hidden>
+          <div class="job-top"><strong id="job-phase">Trabajo</strong><span id="job-percent">0 %</span></div>
+          <progress id="job-progress" max="100" value="0" aria-label="Avance estimado"></progress>
+          <dl class="job-facts"><div><dt>Tiempo transcurrido</dt><dd id="job-elapsed">—</dd></div><div><dt>Quedan (estimado)</dt><dd id="job-eta">—</dd></div><div><dt>Duración estimada</dt><dd id="job-total">—</dd></div></dl>
+          <p class="machine-note">La M2 no informa de su avance. El porcentaje, el tiempo restante y la posición de la mira se calculan por tiempo: úsalos como guía y mira la pieza con el vídeo en vivo.</p>
+        </section>
+        <form id="design-form">
+          <div class="design-scroll">
+          <div class="design-fields">
+            <label class="design-full" for="design-phase">Trabajo del proyecto<select id="design-phase"><option value="">Sin objetos</option></select></label><input id="design-file" type="file" accept=".svg,.png,.jpg,.jpeg" hidden>
+            <label class="design-full" for="design-operation">Operación<select id="design-operation"><option value="engrave">Grabar</option><option value="cut">Cortar trazos</option><option value="color">Imprimir a color</option></select></label>
+            <label for="design-x">Centro X (mm)<input id="design-x" type="number" min="0" max="432" step="any" value="216" required></label>
+            <label for="design-y">Centro Y (mm)<input id="design-y" type="number" min="0" max="339" step="any" value="169.5" required></label>
+            <label for="design-width">Ancho (mm)<input id="design-width" type="number" min="1" max="432" step="any" value="40" required></label>
+            <label for="design-rotation" id="design-rotation-field">Giro (°)<input id="design-rotation" type="number" min="-180" max="180" step="1" value="0" required></label>
+            <label for="design-power" class="laser-parameter">Potencia (%)<input id="design-power" type="number" min="1" max="60" step="1" value="20" required></label>
+            <label for="design-speed" class="laser-parameter">Rapidez (mm/s)<input id="design-speed" type="number" min="8" max="100" step="1" value="40" required></label>
+            <label for="design-passes" class="laser-parameter">Pasadas<input id="design-passes" type="number" min="1" max="10" step="1" value="1" required></label>
+            <label for="design-thickness" class="laser-parameter">Grosor (mm)<input id="design-thickness" type="number" min="0" max="30" step="0.1" value="0" required></label>
+          </div>
+          <section id="design-fit" class="design-fit" aria-label="Ajuste a la capa ya impresa">
+            <h3>Ajustar a lo ya impreso</h3>
+            <label class="design-full" for="design-reference">Capa ya impresa (opcional, mismo lienzo que la nueva)<input id="design-reference" type="file" accept=".png,.jpg,.jpeg"></label>
+            <button type="button" class="secondary" id="design-fit-button" disabled>Ajustar a la capa impresa</button>
+            <button type="button" class="secondary" id="design-last-button" disabled>Usar la posición de la última capa impresa</button>
+            <p class="machine-note" id="design-fit-note" role="status">Toma una foto de la mesa con la capa ya impresa a la vista.</p>
+          </section>
+          <div class="design-fields raster-fields" id="design-bitmap" hidden>
+            <label for="design-method">Tramado<select id="design-method"><option value="dither">Difuminado</option><option value="threshold">Umbral</option></select></label>
+            <label for="design-pitch">Paso (mm)<input id="design-pitch" type="number" min="0.2" max="0.6" step="0.05" value="0.25"></label>
+            <label for="design-threshold" id="design-threshold-field" hidden>Umbral (0–255)<input id="design-threshold" type="number" min="0" max="255" value="128"></label>
+          </div>
+          <section id="design-color" class="design-color" aria-label="Estado del módulo de color" hidden>
+            <p id="design-color-status" role="status">Comprueba el módulo y el cartucho de tinta.</p>
+            <button type="button" class="text-button" id="design-color-refresh">Actualizar módulo</button>
+          </section>
+          </div>
+          <div class="inspector-bottom">
+            <div id="design-notice" class="notice" role="status" hidden></div>
+            <button type="submit" class="primary" id="design-build" disabled><span>Calcular trazado</span><svg aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+            <button type="button" class="secondary design-review" id="design-review" hidden>Comprobar con otra foto</button>
+            <div class="design-stage" id="design-stage" hidden>
+              <label class="verify" id="design-visual-confirm"><input type="checkbox" id="design-visual" disabled><span>Lo comparé yo con el vídeo en vivo y el diseño coincide con mi pieza. Se habilita tras ver el vídeo con el trazado calculado.</span></label>
+              <label class="verify" id="design-laser-confirm"><input type="checkbox" id="design-present"><span id="design-present-text">Estoy frente a la M2, la tapa está cerrada y la mira cae sobre una zona plana de la pieza.</span></label>
+              <button type="button" class="secondary" id="design-prepare" disabled>Medir y preparar</button>
+              <button type="button" class="text-button" id="design-draft" hidden>Solo guardar un borrador (no imprime)</button>
+              <ul class="why" id="design-prepare-why" aria-live="polite" hidden></ul>
+            </div>
+            <div id="design-color-downloads" class="color-downloads" hidden>
+              <a id="design-color-source">Descargar PNG RGB</a>
+              <a id="design-color-draft">Descargar borrador JSON</a>
+            </div>
+            <p class="footnote" id="design-footnote">Los ajustes iniciales son de vista previa. Confirma los valores del material antes de preparar.</p>
+          </div>
+        </form>
+      </section>
+    </div>
+    <footer><span>xTool M2</span><span>Diseño y comprobación</span></footer>
+  </main>
+  <main id="page-maquina" hidden>
+    <div class="heading">
+      <div><h1>Máquina</h1><p>Consulta el estado de tu M2 y mira dentro del equipo.</p></div>
+      <button class="secondary" id="machine-refresh">Actualizar estado</button>
+    </div>
+    <section class="panel discover" aria-labelledby="discover-title">
+      <div class="discover-bar">
+        <div><h2 id="discover-title">Conexión</h2><p class="machine-note" id="discover-current" role="status">Máquina actual: sin consultar</p></div>
+        <button class="secondary" id="discover-search" type="button">Buscar máquinas</button>
+      </div>
+      <ul class="discover-list" id="discover-list" hidden></ul>
+      <p class="machine-note" id="discover-message" role="status">Busca las M2 de tu red WiFi. Por USB se usa 172.25.3.1.</p>
+    </section>
+    <div class="workspace">
+      <section class="panel viewer" aria-labelledby="machine-camera-title">
+        <div class="viewer-bar">
+          <div><h2 id="machine-camera-title">Cámaras</h2><p id="machine-camera-caption">Sin captura</p></div>
+          <div class="camera-actions">
+            <button class="secondary" id="machine-capture"><svg aria-hidden="true"><use href="#icon-camera"/></svg><span>Tomar foto</span></button>
+            <button class="secondary" id="machine-live" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-video"/></svg><span>Ver en vivo</span></button>
+          </div>
+        </div>
+        <fieldset class="camera-picker">
+          <legend>Cámara</legend>
+          <label><input type="radio" name="machine-camera" value="far" checked><span>Mesa</span></label>
+          <label><input type="radio" name="machine-camera" value="near"><span>Cabezal</span></label>
+          <label><input type="radio" name="machine-camera" value="side"><span>Lateral</span></label>
+        </fieldset>
+        <div class="bed camera-bed">
+          <img id="machine-photo" alt="" hidden>
+          <canvas id="machine-live-frame" role="img" aria-label="Vídeo en vivo de la M2" hidden></canvas>
+          <div class="empty" id="machine-camera-empty">
+            <span class="camera-mark"><svg aria-hidden="true"><use href="#icon-camera"/></svg></span>
+            <strong>No hay foto de esta cámara</strong>
+            <p>Pulsa «Tomar foto» para ver lo que hay dentro.</p>
+          </div>
+        </div>
+        <div class="viewer-foot"><p class="machine-note" id="machine-photo-message" role="status">Elige una foto o una vista en vivo.</p></div>
+      </section>
+      <section class="panel inspector" aria-labelledby="machine-status-title">
+        <div class="inspector-top"><h2 id="machine-status-title">Estado</h2><p id="machine-status-message" role="status">Sin consultar</p></div>
+        <div class="summary machine-data">
+          <dl>
+            <div><dt>Trabajo</dt><dd id="machine-job">Sin lectura</dd></div>
+            <div><dt>Tapa</dt><dd id="machine-lid">Sin lectura</dd></div>
+            <div><dt>Cabezal</dt><dd id="machine-head">Sin lectura</dd></div>
+            <div id="machine-temperature-row"><dt>Temperatura</dt><dd id="machine-temperature">Sin lectura</dd></div>
+            <div><dt>Elevador</dt><dd id="machine-riser">Sin lectura</dd></div>
+            <div><dt>Firmware</dt><dd id="machine-firmware">Sin lectura</dd></div>
+          </dl>
+        </div>
+        <div class="machine-ink" id="machine-ink" hidden>
+          <h3>Tinta</h3>
+          <dl><div><dt>Cian</dt><dd id="ink-C"></dd></div><div><dt>Magenta</dt><dd id="ink-M"></dd></div><div><dt>Amarillo</dt><dd id="ink-Y"></dd></div><div><dt>Negro</dt><dd id="ink-K"></dd></div><div><dt>Tapa del cartucho</dt><dd id="ink-cap"></dd></div></dl>
+        </div>
+        <div class="machine-ink machine-lights">
+          <h3>Iluminación</h3>
+          <div class="light-fields">
+            <label for="machine-light">Luz</label>
+            <select id="machine-light"><option value="far">Mesa</option><option value="near">Cabezal</option><option value="left">Izquierda</option><option value="right">Derecha</option></select>
+            <label for="machine-brightness">Brillo (%)</label>
+            <input type="number" id="machine-brightness" inputmode="numeric" min="0" max="100" step="1" disabled>
+          </div>
+          <button type="button" id="machine-apply-light" class="secondary" disabled>Aplicar luz</button>
+          <p class="machine-note" id="machine-light-message" role="status">Consulta el estado para ver el nivel actual.</p>
+        </div>
+      </section>
+    </div>
+    <footer><span>xTool M2</span><span>Estado y cámaras</span></footer>
+  </main>
+  <main id="page-control" hidden>
+    <div class="heading">
+      <div><h1>Control</h1><p>Mueve el cabezal y ajusta la ventilación de la M2.</p></div>
+      <button class="secondary" id="control-refresh">Actualizar estado</button>
+    </div>
+    <section class="panel control-status" aria-label="Estado de los mandos">
+      <strong id="control-state" role="status">Consultando la M2…</strong>
+      <span id="control-position">Sin lectura de posición</span>
+    </section>
+    <div class="control-grid">
+      <section class="panel inspector" aria-labelledby="movement-title">
+        <div class="inspector-top"><h2 id="movement-title">Cabezal</h2><p>Movimientos sin láser. Retira obstáculos antes de moverlo.</p></div>
+        <div class="control-body">
+          <label class="verify"><input type="checkbox" id="control-enable"><span>Estoy frente a la M2 y el recorrido está libre.</span></label>
+          <label class="control-setting">Distancia por toque
+            <select id="control-step"><option value="1">1 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select>
+          </label>
+          <div class="jog-grid">
+            <button type="button" class="secondary jog-back" data-control="y-">Atrás</button>
+            <button type="button" class="secondary" data-control="x-">Izquierda</button>
+            <button type="button" class="secondary" data-control="x+">Derecha</button>
+            <button type="button" class="secondary jog-front" data-control="y+">Adelante</button>
+          </div>
+          <div class="home-buttons">
+            <button type="button" class="secondary" data-control="home-z">Subir Z al origen</button>
+            <button type="button" class="secondary" data-control="home">Todos los ejes al origen</button>
+          </div>
+          <p class="machine-note" id="control-motion-message" role="status"></p>
+        </div>
+      </section>
+      <section class="panel inspector" aria-labelledby="ventilation-title">
+        <div class="inspector-top"><h2 id="ventilation-title">Ventilación y aire</h2><p>Aplica cada ajuste por separado. Un nivel de 0 % apaga el accesorio.</p></div>
+        <div class="control-body">
+          <div class="control-row">
+            <label class="control-setting">Bomba de aire (%)<input type="number" id="control-air" min="0" max="100" step="1" placeholder="0–100"></label>
+            <button type="button" class="secondary" data-control="air">Aplicar aire</button>
+          </div>
+          <div class="control-row">
+            <label class="control-setting">Extractor (%)<input type="number" id="control-extract" min="0" max="100" step="1" placeholder="0–100"></label>
+            <button type="button" class="secondary" data-control="extract">Aplicar extractor</button>
+          </div>
+          <div class="control-row">
+            <label class="control-setting">Ventilador del cabezal<select id="control-head-fan"><option value="1">Encender</option><option value="0">Apagar</option></select></label>
+            <button type="button" class="secondary" data-control="head-fan">Aplicar ventilador</button>
+          </div>
+          <p class="machine-note" id="control-air-message" role="status"></p>
+        </div>
+      </section>
+    </div>
+    <footer><span>xTool M2</span><span>Mandos de taller</span></footer>
+  </main>
+  <main id="page-mantenimiento" hidden>
+    <div class="heading">
+      <div><h1>Mantenimiento</h1><p>Comprueba el cabezal y cuida los ajustes de la máquina.</p></div>
+      <button class="secondary" type="button" id="maintenance-refresh">Actualizar estado</button>
+    </div>
+    <section class="panel control-status" aria-label="Estado de mantenimiento">
+      <strong id="maintenance-machine">Consultando la M2…</strong>
+      <p class="machine-note" id="maintenance-result" role="status">Elige una herramienta.</p>
+    </section>
+    <div class="control-grid maintenance-grid">
+      <section class="panel inspector" aria-labelledby="maint-service">
+        <div class="inspector-top"><h2 id="maint-service">Cabezal y calibración</h2><p>Requieren reposo y tapa cerrada.</p></div>
+        <div class="maint-row">
+          <div><h3>Luz de guía</h3><p>Emite luz láser débil. Se pide apagarla automáticamente a los 30 segundos.</p><p id="maintenance-guide-reading" class="maint-reading">Sin confirmación</p></div>
+          <div class="maint-actions"><button type="button" class="secondary" data-maint="guide-on">Encender guía</button><button type="button" class="secondary" data-maint="guide-off">Apagar guía</button></div>
+        </div>
+        <div class="maint-row">
+          <div><h3>Distancia al material</h3><p>Baja Z en la posición actual. No calcula el grosor de la pieza.</p></div>
+          <button type="button" class="secondary" data-maint="distance">Medir distancia</button>
+        </div>
+        <div class="maint-row">
+          <div><h3>Vibración</h3><p>Mueve el cabezal durante la calibración. Puede tardar varios minutos.</p></div>
+          <button type="button" class="secondary" data-maint="vibration">Calibrar vibración</button>
+        </div>
+        <div class="maint-row">
+          <div><h3>Giroscopio</h3><p>Mantén el equipo quieto y sobre una superficie plana.</p></div>
+          <button type="button" class="secondary" data-maint="gyro">Calibrar giroscopio</button>
+        </div>
+      </section>
+      <div class="maint-stack">
+        <section class="panel inspector" aria-labelledby="maint-clean">
+          <div class="inspector-top"><h2 id="maint-clean">Limpieza</h2><p>Regístrala después de limpiar físicamente cada parte.</p></div>
+          <div class="maint-row">
+            <div><h3>Cabezal</h3><p id="maintenance-head-time" class="maint-reading">Sin lectura del contador</p></div>
+            <button type="button" class="secondary" data-maint="clean-head">Cabezal limpio</button>
+          </div>
+          <div class="maint-row">
+            <div><h3>Sensor de contacto</h3><p id="maintenance-sensor-time" class="maint-reading">Sin lectura del contador</p></div>
+            <button type="button" class="secondary" data-maint="clean-sensor">Sensor limpio</button>
+          </div>
+        </section>
+        <section class="panel inspector" aria-labelledby="maint-prefs">
+          <div class="inspector-top"><h2 id="maint-prefs">Preferencias de la M2</h2><p>Se guardan en la propia máquina.</p></div>
+          <div class="maint-row">
+            <label class="control-setting">Nombre de la máquina<input id="maintenance-name" maxlength="64" autocomplete="off"></label>
+            <button type="button" class="secondary" data-maint="rename">Cambiar nombre</button>
+          </div>
+          <div class="maint-row">
+            <div><h3>Pitidos</h3><p id="maintenance-beep-reading" class="maint-reading">Sin lectura</p></div>
+            <div class="maint-actions"><button type="button" class="secondary" data-maint="beep-off">Silenciar</button><button type="button" class="secondary" data-maint="beep-on">Activar pitidos</button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <footer><span>xTool M2</span><span>Mantenimiento y preferencias</span></footer>
+  </main>
+  <dialog id="ed-shapes" class="maint-dialog shapes-dialog" aria-labelledby="shapes-title">
+    <h2 id="shapes-title">Biblioteca de formas</h2>
+    <p>Elige una forma: se inserta en el centro del lienzo, de 40 mm, y luego la puedes mover y cambiar de tamaño.</p>
+    <ul id="shape-grid" class="shape-grid"></ul>
+    <div class="maint-actions"><button type="button" class="secondary" id="shapes-close">Cerrar</button></div>
+  </dialog>
+  <dialog id="maintenance-confirm" class="maint-dialog" aria-labelledby="maintenance-confirm-title">
+    <h2 id="maintenance-confirm-title">Confirmar mantenimiento</h2>
+    <p id="maintenance-confirm-detail"></p>
+    <label class="verify"><input type="checkbox" id="maintenance-confirm-check"><span id="maintenance-confirm-label"></span></label>
+    <div class="maint-actions"><button class="secondary" id="maintenance-confirm-back" type="button">Volver</button><button class="primary" id="maintenance-confirm-apply" type="button" disabled>Confirmar</button></div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,27 @@
+# Programa original de xTool y sus extractos (no son nuestros; solo se usan como referencia local)
+/app/
+/asar/
+/extracted/
+/ext-js002/
+/ext-runtime/
+/*.exe
+
+# Capturas de investigación y lecturas locales de la máquina
+/estudio/lecturas.txt
+/estudio/tinta/*
+!/estudio/tinta/calibracion_m2.json
+!/estudio/tinta/PROCEDIMIENTO.md
+
+# Compilados y generados
+/xtool/build/
+*.o
+*.exe
+__pycache__/
+/oracle/work/
+/oracle/jobs/
+
+# Temporales y editores
+node_modules/
+*.log
+*.swp
+.DS_Store

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=xTool Studio
+GenericName=Control de la xTool M2
+Comment=Cámaras, estado y control de la xTool M2
+Exec=xtool-studio --connect 172.25.3.1
+Terminal=false
+Categories=Graphics;Utility;
+StartupNotify=true
+Icon=xtool-studio
