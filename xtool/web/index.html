@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mesa · xTool M2</title>
   <link rel="stylesheet" href="/mesa.css">
+  <script src="/i18n-en.js" defer></script>
+  <script src="/i18n.js" defer></script>
   <script src="/mesa.js" defer></script>
+  <script src="/notificaciones.js" defer></script>
   <script src="/maquina.js" defer></script>
   <script src="/descubrir.js" defer></script>
   <script src="/video.js" defer></script>
@@ -34,9 +37,15 @@
   <header class="top">
     <div class="top-inner">
       <div class="product"><span class="product-mark"><svg aria-hidden="true"><use href="#icon-mesa"/></svg></span><strong>Taller M2</strong></div>
-      <nav class="sections" aria-label="Máquina"><a id="nav-maquina" href="#maquina">Máquina</a><a id="nav-control" href="#control">Control</a><a id="nav-mantenimiento" href="#mantenimiento">Mantenimiento</a></nav>
+      <nav class="sections" aria-label="Máquina"><a id="nav-maquina" href="#maquina">Máquina</a><a id="nav-control" href="#control">Control</a><a id="nav-mantenimiento" href="#mantenimiento">Mantenimiento</a><a id="nav-notificaciones" href="#notificaciones">Notificaciones</a></nav>
       <span class="local"><span aria-hidden="true"></span>Aplicación local</span>
-      <button class="secondary fullscreen" id="fullscreen" type="button" hidden><svg aria-hidden="true"><use href="#icon-fullscreen"/></svg><span>Pantalla completa</span></button>
+      <div class="top-actions">
+        <select id="language" aria-label="Idioma" title="Idioma">
+          <option value="es" lang="es">Español</option>
+          <option value="en" lang="en">English</option>
+        </select>
+        <button class="secondary fullscreen" id="fullscreen" type="button" hidden><svg aria-hidden="true"><use href="#icon-fullscreen"/></svg><span>Pantalla completa</span></button>
+      </div>
     </div>
     <div class="tabbar"><div class="tabbar-inner" role="tablist" aria-label="Proyectos" id="project-tabs"></div></div>
   </header>
@@ -50,6 +59,7 @@
         <button type="button" class="secondary" id="laser-pause" hidden>Pausar</button>
         <button type="button" class="secondary" id="laser-resume" hidden>Reanudar</button>
         <button type="button" class="danger" id="laser-stop" hidden>Parar</button>
+        <button type="button" class="secondary" id="laser-dismiss" hidden>Cerrar aviso</button>
       </div>
     </div>
   </section>
@@ -63,6 +73,7 @@
       </div>
     </div>
   </section>
+  <div class="app-viewport">
   <main id="page-inicio">
     <div class="heading"><div><h1>Inicio</h1><p>Empieza un proyecto o continúa con uno guardado.</p></div></div>
     <div class="quickstart">
@@ -178,27 +189,34 @@
       <div class="ed-actions">
         <button type="button" class="secondary" id="ed-undo" title="Deshacer (Ctrl+Z)">Deshacer</button>
         <button type="button" class="secondary" id="ed-redo" title="Rehacer (Ctrl+Mayús+Z)">Rehacer</button>
-        <button type="button" class="secondary" id="project-rename">Renombrar</button>
-        <button type="button" class="secondary" id="ed-saveas">Guardar como</button>
-        <button type="button" class="secondary" id="ed-export-project">Exportar proyecto</button>
-        <button type="button" class="secondary" id="ed-export-svg">Exportar SVG</button>
-        <button type="button" class="secondary" id="ed-export-png">PNG</button><button type="button" class="secondary" id="ed-export-jpg">JPG</button>
+        <details class="ed-project-actions" id="ed-project-actions">
+          <summary class="secondary">Archivo</summary>
+          <div class="ed-project-menu">
+            <button type="button" class="text-button" id="project-rename">Renombrar</button>
+            <button type="button" class="text-button" id="ed-saveas">Guardar como</button>
+            <button type="button" class="text-button" id="ed-export-project">Exportar proyecto</button>
+            <button type="button" class="text-button" id="ed-export-svg">Exportar SVG</button>
+            <button type="button" class="text-button" id="ed-export-png">Exportar PNG</button>
+            <button type="button" class="text-button" id="ed-export-jpg">Exportar JPG</button>
+          </div>
+        </details>
         <button type="button" class="primary ed-go" id="ed-process"><span>Procesar</span><svg aria-hidden="true"><use href="#icon-arrow"/></svg></button>
       </div>
     </div>
     <div class="ed-grid">
-      <aside class="ed-tools" aria-label="Herramientas"><div id="ed-toolbox"></div><input type="file" id="ed-import" accept=".svg,.png,.jpg,.jpeg,.gif,.bmp,.webp,.m2p" hidden></aside>
+      <aside class="ed-tools" aria-label="Herramientas" tabindex="0"><div id="ed-toolbox"></div><input type="file" id="ed-import" accept=".svg,.png,.jpg,.jpeg,.gif,.bmp,.webp,.m2p" hidden></aside>
       <section class="ed-stage" aria-label="Lienzo">
         <div class="ed-stage-bar">
-          <button type="button" class="text-button" id="ed-photo">Tomar foto de la mesa</button>
+          <button type="button" class="text-button" id="ed-photo" title="Tomar foto de la mesa">Tomar foto</button>
           <label class="ed-check"><input type="checkbox" id="ed-bg-show" checked><span>Mostrar foto</span></label>
           <label class="ed-check"><input type="checkbox" id="ed-snap" checked><span>Imán</span></label>
           <label class="ed-mix" title="Mezcla entre la foto de la cámara y la simulación del resultado"><span>Cámara</span><input type="range" id="ed-mix" min="0" max="100" value="0" aria-label="Mezcla entre cámara y resultado simulado"><span>Resultado</span></label>
           <label class="ed-check"><input type="checkbox" id="ed-grid" checked><span>Cuadrícula</span></label>
-          <span class="ed-spacer"></span>
-          <button type="button" class="text-button" id="ed-zoom-out" aria-label="Alejar">−</button>
-          <button type="button" class="text-button" id="ed-zoom-fit">Ajustar</button>
-          <button type="button" class="text-button" id="ed-zoom-in" aria-label="Acercar">+</button>
+          <div class="ed-zoom" role="group" aria-label="Zoom del lienzo">
+            <button type="button" class="text-button" id="ed-zoom-out" aria-label="Alejar">−</button>
+            <button type="button" class="text-button" id="ed-zoom-fit">Ajustar</button>
+            <button type="button" class="text-button" id="ed-zoom-in" aria-label="Acercar">+</button>
+          </div>
         </div>
         <svg id="ed-svg" viewBox="0 0 432 339" tabindex="0" aria-label="Lienzo de diseño de 432 por 339 milímetros">
           <rect id="ed-bed" x="0" y="0" width="432" height="339"/>
@@ -207,7 +225,7 @@
         </svg>
         <p class="ed-hint" id="ed-hint" role="status"></p>
       </section>
-      <aside class="ed-side">
+      <aside class="ed-side" aria-label="Ajustes del diseño" tabindex="0">
         <section class="panel ed-props" id="ed-props" aria-label="Propiedades"></section>
         <section class="panel ed-layers" aria-label="Capas y objetos"><div class="inspector-top"><h2>Objetos</h2></div><ul id="ed-layers"></ul></section>
       </aside>
@@ -221,6 +239,7 @@
           <div><h2 id="design-view-title">Trazado en la mesa</h2><p id="design-photo-label">Mesa virtual · 432 × 339 mm</p></div>
           <div class="camera-actions"><button class="secondary" id="design-photo-button"><svg aria-hidden="true"><use href="#icon-camera"/></svg><span>Tomar foto</span></button><button class="secondary" id="design-live" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-video"/></svg><span>Ver en vivo con mi diseño</span></button></div>
         </div>
+        <div class="design-viewport">
         <div class="bed design-bed" id="design-bed">
           <img id="design-photo" alt="Foto cenital de la mesa de la M2" hidden>
           <canvas id="design-live-frame" role="img" aria-label="Vídeo en vivo de la mesa, con el diseño encima" hidden></canvas>
@@ -229,9 +248,10 @@
           <span class="design-center" id="design-center" aria-hidden="true" hidden></span>
           <div class="empty" id="design-empty"><strong>Abre un dibujo</strong><p>Elige un archivo para empezar a colocarlo.</p></div>
         </div>
+        </div>
         <div class="viewer-foot"><p>Pulsa en la mesa para indicar el centro o escribe las coordenadas.</p></div>
       </section>
-      <section class="panel inspector" aria-labelledby="design-title">
+      <section class="panel inspector" aria-labelledby="design-title" tabindex="0">
         <div class="inspector-top"><h2 id="design-title">Trabajo</h2><p>Usa SVG para trazos y PNG o JPG para grabar o preparar color.</p></div>
         <section id="job-panel" class="job-panel" aria-label="Trabajo en curso" hidden>
           <div class="job-top"><strong id="job-phase">Trabajo</strong><span id="job-percent">0 %</span></div>
@@ -469,6 +489,14 @@
     </div>
     <footer><span>xTool M2</span><span>Mantenimiento y preferencias</span></footer>
   </main>
+  <main id="page-notificaciones" hidden>
+    <div class="heading"><div><h1>Notificaciones</h1><p>Avisos de Taller M2 con la fecha y hora local a la que se recibieron.</p></div></div>
+    <section class="panel" aria-label="Historial de avisos">
+      <p class="notice-empty" id="notifications-empty">Todavía no hay avisos registrados en este navegador.</p>
+      <ol class="notification-log" id="notification-log" aria-label="Avisos recientes"></ol>
+    </section>
+  </main>
+  </div>
   <dialog id="ed-shapes" class="maint-dialog shapes-dialog" aria-labelledby="shapes-title">
     <h2 id="shapes-title">Biblioteca de formas</h2>
     <p>Elige una forma: se inserta en el centro del lienzo, de 40 mm, y luego la puedes mover y cambiar de tamaño.</p>

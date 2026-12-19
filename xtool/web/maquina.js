@@ -1,12 +1,12 @@
 'use strict';
 {
-  const cameras = {far: 'mesa', near: 'cabezal', side: 'lateral'};
+  const cameras = {far: uiText('mesa'), near: uiText('cabezal'), side: uiText('lateral')};
   const machineStates = {
-    Idle: 'En reposo', WorkReady: 'Trabajo preparado', WorkPlay: 'En marcha',
-    WorkPause: 'En pausa', Measure: 'Midiendo',
+    Idle: uiText('En reposo'), WorkReady: uiText('Trabajo preparado'), WorkPlay: uiText('En marcha'),
+    WorkPause: uiText('En pausa'), Measure: uiText('Midiendo'),
   };
   const images = new Map();
-  const number = new Intl.NumberFormat('es', {maximumFractionDigits: 1});
+  const number = new Intl.NumberFormat(uiLanguage, {maximumFractionDigits: 1});
   const photoButton = $('#machine-capture');
   const liveButton = $('#machine-live');
   const refresh = $('#machine-refresh');
@@ -32,7 +32,7 @@
   let videoOpen = false;
 
   function openSection() {
-    const names = {inicio: 'Inicio', nuevo: 'Nuevo proyecto', mesa: 'Dividir hoja', editor: 'Editor', diseno: 'Procesar', maquina: 'Máquina', control: 'Control', mantenimiento: 'Mantenimiento'};
+    const names = {inicio: uiText('Inicio'), nuevo: uiText('Nuevo proyecto'), mesa: uiText('Dividir hoja'), editor: 'Editor', diseno: uiText('Procesar'), maquina: uiText('Máquina'), control: 'Control', mantenimiento: uiText('Mantenimiento'), notificaciones: uiText('Notificaciones')};
     const hash = location.hash.slice(1);
     const page = Object.hasOwn(names, hash) ? hash : 'inicio';
     for (const id of Object.keys(names)) {
@@ -41,7 +41,7 @@
       if (link && id === page) link.setAttribute('aria-current', 'page');
       else if (link) link.removeAttribute('aria-current');
     }
-    document.title = `${names[page]} · Taller M2`;
+    document.title = uiText`${names[page]} · Taller M2`;
     window.currentPage = page;
     window.dispatchEvent(new CustomEvent('section', {detail: page}));
     if (page !== 'control') enableMovement.checked = false;
@@ -51,7 +51,7 @@
 
   function setField(id, value, tone = '') {
     const element = $(id);
-    element.textContent = value ?? 'Sin lectura';
+    element.textContent = value ?? uiText('Sin lectura');
     element.dataset.tone = tone;
   }
 
@@ -65,22 +65,22 @@
     light.disabled = !Object.keys(levels).length;
     if (light.selectedOptions[0]?.disabled) light.value = Object.keys(levels)[0] ?? light.value;
     renderLight();
-    let jobLabel = machineStates[job] ?? (job ? 'Otro estado' : null);
-    if (homing) jobLabel = 'Volviendo al inicio';
-    else if (moving && job === 'Idle') jobLabel = 'En movimiento';
+    let jobLabel = machineStates[job] ?? (job ? uiText('Otro estado') : null);
+    if (homing) jobLabel = uiText('Volviendo al inicio');
+    else if (moving && job === 'Idle') jobLabel = uiText('En movimiento');
     setField('#machine-job', jobLabel, job === 'Idle' && !moving && !homing ? 'ready' : '');
     const lid = status.lid?.state;
     closed = lid === false;
     coordinates = status.position ?? null;
-    setField('#machine-lid', lid === true ? 'Abierta' : lid === false ? 'Cerrada' : null, lid === true ? 'alert' : '');
+    setField('#machine-lid', lid === true ? uiText('Abierta') : lid === false ? uiText('Cerrada') : null, lid === true ? 'alert' : '');
     const type = status.head?.type;
     const print = type === 'PRINT';
     const laser = /^(?:LASER_)(BLUE|RED)_(\d+)W$/.exec(type ?? '');
-    const headLabel = laser ? `Láser ${laser[1] === 'BLUE' ? 'azul' : 'rojo'} ${laser[2]} W` : type;
-    setField('#machine-head', print ? 'Módulo de color' : headLabel);
+    const headLabel = laser ? uiText`Láser ${laser[1] === 'BLUE' ? 'azul' : 'rojo'} ${laser[2]} W` : type;
+    setField('#machine-head', print ? uiText('Módulo de color') : headLabel);
     setField('#machine-firmware', status.firmware);
     const riser = status.pallet?.raiseKit_connected;
-    setField('#machine-riser', riser === true ? 'Conectado (sin control en la web)' : riser === false ? 'No conectado' : null);
+    setField('#machine-riser', riser === true ? uiText('Conectado (sin control en la web)') : riser === false ? uiText('No conectado') : null);
     $('#machine-temperature-row').hidden = print;
     const temperature = status.temperature?.temp;
     setField('#machine-temperature', typeof temperature === 'number' ? `${number.format(temperature)} °C` : null);
@@ -91,7 +91,7 @@
         setField(`#ink-${channel}`, typeof value === 'number' && value >= 0 && value <= 100 ? `${number.format(value)} %` : null);
       }
       const capOff = status.cap?.status;
-      setField('#ink-cap', capOff === true ? 'Retirada' : capOff === false ? 'Colocada' : null);
+      setField('#ink-cap', capOff === true ? uiText('Retirada') : capOff === false ? uiText('Colocada') : null);
     }
     renderControl();
   }
@@ -108,11 +108,11 @@
     const xyz = ['x', 'y', 'z'].map((axis) => coordinates?.[axis]);
     const known = xyz.every(Number.isFinite);
     const raised = known && Math.abs(xyz[2]) <= 0.05;
-    $('#control-state').textContent = ready ? 'En reposo · Tapa cerrada'
-      : hasStatus ? 'Mandos bloqueados · Comprueba estado y tapa' : 'Sin estado confirmado';
+    $('#control-state').textContent = ready ? uiText('En reposo · Tapa cerrada')
+      : hasStatus ? uiText('Mandos bloqueados · Comprueba estado y tapa') : uiText('Sin estado confirmado');
     $('#control-position').textContent = known
       ? xyz.map((value, i) => `${'XYZ'[i]} ${number.format(value)} mm`).join(' · ')
-      : 'Sin lectura de posición';
+      : uiText('Sin lectura de posición');
     controlRefresh.disabled = controlling || refresh.disabled;
     enableMovement.disabled = !ready || controlling;
     for (const button of commands) {
@@ -134,20 +134,21 @@
     controlling = true;
     renderControl();
     note.dataset.tone = '';
-    note.textContent = moving ? 'Esperando confirmación del movimiento…' : 'Aplicando el ajuste…';
+    note.textContent = moving ? uiText('Esperando confirmación del movimiento…') : uiText('Aplicando el ajuste…');
     try {
       const response = await fetch('/api/machine/control', {
         method: 'POST',
         headers: {'X-Mesa': 'control', 'X-Mesa-Action': action, 'X-Mesa-Value': String(actionValue(action))},
       });
-      const responseText = await response.text();
+      const responseText = uiText(await response.text());
       if (!response.ok) throw new Error(responseText);
       note.textContent = responseText;
     } catch (error) {
       note.dataset.tone = 'alert';
-      note.textContent = error instanceof TypeError ? 'Se perdió la conexión. Verifica la máquina antes de repetir.' : error.message;
+      note.textContent = error instanceof TypeError ? uiText('Se perdió la conexión. Verifica la máquina antes de repetir.') : error.message;
       if (moving) enableMovement.checked = false;
     } finally {
+      window.machineNotices.inline(note, 'Control');
       if (moving) await readStatus();
       controlling = false;
       renderControl();
@@ -160,8 +161,8 @@
     brightness.disabled = writing || !idle;
     applyLight.disabled = writing || !idle || !Number.isInteger(level);
     lightMessage.dataset.tone = '';
-    lightMessage.textContent = Number.isInteger(level) ? `Nivel leído: ${level} %.`
-      : 'No hay una lectura para esta luz.';
+    lightMessage.textContent = Number.isInteger(level) ? uiText`Nivel leído: ${level} %.`
+      : uiText('No hay una lectura para esta luz.');
   }
 
   async function setLight() {
@@ -172,21 +173,22 @@
     brightness.disabled = true;
     applyLight.disabled = true;
     refresh.disabled = true;
-    lightMessage.textContent = 'Aplicando el nivel…';
+    lightMessage.textContent = uiText('Aplicando el nivel…');
     try {
       const response = await fetch('/api/machine/light', {
         method: 'POST',
         headers: {'X-Mesa': 'luz', 'X-Mesa-Light': light.value, 'X-Mesa-Brightness': String(level)},
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new Error(uiText(await response.text()));
       levels[light.value] = Number(await response.text());
       lightMessage.dataset.tone = '';
-      lightMessage.textContent = `Nivel confirmado: ${levels[light.value]} %.`;
+      lightMessage.textContent = uiText`Nivel confirmado: ${levels[light.value]} %.`;
       brightness.value = levels[light.value];
     } catch (error) {
       lightMessage.dataset.tone = 'alert';
-      lightMessage.textContent = error instanceof TypeError ? 'No pude conectar con el servidor local.' : error.message;
+      lightMessage.textContent = error instanceof TypeError ? uiText('No pude conectar con el servidor local.') : error.message;
     } finally {
+      window.machineNotices.inline(lightMessage, 'Luces');
       writing = false;
       light.disabled = false;
       refresh.disabled = false;
@@ -199,21 +201,22 @@
     refresh.disabled = true;
     renderControl();
     statusMessage.dataset.tone = '';
-    statusMessage.textContent = 'Consultando la M2…';
+    statusMessage.textContent = uiText('Consultando la M2…');
     try {
       const response = await fetch('/api/machine');
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new Error(uiText(await response.text()));
       const status = await response.json();
       hasStatus = true;
       renderStatus(status);
-      const time = new Date().toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit'});
-      statusMessage.textContent = `${status.name || 'xTool M2'} · Actualizado ${time}`;
+      const time = new Date().toLocaleTimeString(uiLanguage, {hour: '2-digit', minute: '2-digit'});
+      statusMessage.textContent = uiText`${status.name || 'xTool M2'} · Actualizado ${time}`;
     } catch (error) {
       hasStatus = false;
       enableMovement.checked = false;
       renderStatus({});
       statusMessage.dataset.tone = 'alert';
-      statusMessage.textContent = error instanceof TypeError ? 'No pude conectar con el servidor local.' : error.message;
+      statusMessage.textContent = error instanceof TypeError ? uiText('No pude conectar con el servidor local.') : error.message;
+      window.machineNotices.inline(statusMessage, 'Máquina');
     } finally {
       refresh.disabled = false;
       renderControl();
@@ -231,10 +234,10 @@
     const photo = $('#machine-photo');
     photo.hidden = !image;
     $('#machine-camera-empty').hidden = Boolean(image);
-    $('#machine-camera-caption').textContent = image ? `Foto de ${cameras[camera]} · ${image.time}` : 'Sin captura';
+    $('#machine-camera-caption').textContent = image ? uiText`Foto de ${cameras[camera]} · ${image.time}` : uiText('Sin captura');
     if (image) {
       photo.src = image.url;
-      photo.alt = `Foto de la cámara de ${cameras[camera]} de la M2`;
+      photo.alt = uiText`Foto de la cámara de ${cameras[camera]} de la M2`;
     } else photo.removeAttribute('src');
   }
 
@@ -245,23 +248,24 @@
     photoButton.disabled = true;
     liveButton.disabled = true;
     photoMessage.dataset.tone = '';
-    photoMessage.textContent = `Tomando foto de la cámara de ${cameras[camera]}…`;
+    photoMessage.textContent = uiText`Tomando foto de la cámara de ${cameras[camera]}…`;
     try {
       const response = await fetch('/api/machine/photo', {
         method: 'POST', headers: {'X-Mesa': 'foto', 'X-Mesa-Camera': camera},
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new Error(uiText(await response.text()));
       const url = URL.createObjectURL(await response.blob());
       const old = images.get(camera);
-      const time = new Date().toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit'});
+      const time = new Date().toLocaleTimeString(uiLanguage, {hour: '2-digit', minute: '2-digit'});
       images.set(camera, {url, time});
       showPhoto();
       if (old) URL.revokeObjectURL(old.url);
-      if (selection() === camera) photoMessage.textContent = `Foto de ${cameras[camera]} tomada.`;
+      if (selection() === camera) photoMessage.textContent = uiText`Foto de ${cameras[camera]} tomada.`;
     } catch (error) {
       photoMessage.dataset.tone = 'alert';
-      photoMessage.textContent = error instanceof TypeError ? 'No pude conectar con el servidor local.' : error.message;
+      photoMessage.textContent = error instanceof TypeError ? uiText('No pude conectar con el servidor local.') : error.message;
     } finally {
+      if (selection() === camera || photoMessage.dataset.tone === 'alert') window.machineNotices.inline(photoMessage, 'Cámara');
       takingPhoto = false;
       photoButton.disabled = false;
       liveButton.disabled = false;
@@ -283,7 +287,7 @@
   $('.camera-picker').addEventListener('change', () => {
     showPhoto();
     photoMessage.dataset.tone = '';
-    photoMessage.textContent = 'Elige una foto o una vista en vivo.';
+    photoMessage.textContent = uiText('Elige una foto o una vista en vivo.');
   });
   window.addEventListener('machine-video', ({detail}) => {
     videoOpen = detail.open;
@@ -292,7 +296,7 @@
     if (videoOpen) {
       $('#machine-photo').hidden = true;
       $('#machine-camera-empty').hidden = true;
-      $('#machine-camera-caption').textContent = `Cámara de ${cameras[selection()]} · En vivo`;
+      $('#machine-camera-caption').textContent = uiText`Cámara de ${cameras[selection()]} · En vivo`;
     } else showPhoto();
   });
   window.addEventListener('hashchange', openSection);

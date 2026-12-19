@@ -688,25 +688,32 @@ static void surface_detect(struct evhttp_request *req, Mesa *mesa) {
         message(req, 403, "Esta acción solo se puede usar desde Taller M2.");
         return;
     }
-    if (!mesa->last_jpeg) {
-        message(req, 409, "Toma primero una foto de la mesa.");
+    const char *capture = evhttp_find_header(headers, "X-Mesa-Captura");
+    char expected[32];
+    snprintf(expected, sizeof expected, "%lu", mesa->capture_id);
+    if (!mesa->last_jpeg || !capture || strcmp(capture, expected)) {
+        message(req, 409, "Toma otra foto: la captura visible ya no coincide con la última de la mesa.");
         return;
     }
-    CamModel model;
-    Material found;
-    char err[256] = "";
-    cam_default_model(&model);
-    int rc = cam_detect_material(&model, mesa->last_jpeg, mesa->last_size, 4.0, &found, err, sizeof err);
+    AlignMaterial found;
+    char err[XT_ERRLEN] = "";
+    int rc = web_find_surface(mesa->last_jpeg, mesa->last_size, &found, err);
     cJSON *object = cJSON_CreateObject();
     if (object) {
         cJSON_AddBoolToObject(object, "found", rc == 0 && found.found);
         if (rc == 0 && found.found) {
+            while (found.angle < -45 || found.angle >= 45) {
+                found.angle += found.angle < -45 ? 90 : -90;
+                const double width = found.w;
+                found.w = found.h;
+                found.h = width;
+            }
             cJSON_AddNumberToObject(object, "cx", found.cx);
             cJSON_AddNumberToObject(object, "cy", found.cy);
             cJSON_AddNumberToObject(object, "w", found.w);
             cJSON_AddNumberToObject(object, "h", found.h);
             cJSON_AddNumberToObject(object, "angle", found.angle);
-            cJSON_AddNumberToObject(object, "area", found.area_pct);
+            cJSON_AddNumberToObject(object, "area", 100 * found.w * found.h / (432 * 339));
         } else cJSON_AddStringToObject(object, "reason", rc ? err : "No distingo ninguna pieza sobre la mesa.");
     }
     char *json = object ? cJSON_PrintUnformatted(object) : NULL;

@@ -12,21 +12,22 @@
   warn.className = 'ed-hint ed-warn';
   warn.setAttribute('role', 'status');
   hint.after(warn);
-  const OPS = {cut: 'Cortar', engrave: 'Grabar', color: 'Color'};
+  const OPS = {cut: uiText('Cortar'), engrave: uiText('Grabar'), color: 'Color'};
   const OP_COLOR = {cut: '#d4202a', engrave: '#124a83', color: '#8a3fc4'};
   const TOOLS = [
-    ['select', 'Seleccionar', 'V'], ['rect', 'Rectángulo', 'R'], ['rrect', 'Rect. redondeado', 'Q'], ['ellipse', 'Círculo', 'C'], ['line', 'Línea', 'L'],
-    ['poly', 'Polígono', 'G'], ['star', 'Estrella', 'S'], ['pen', 'Pluma (curvas)', 'P'], ['node', 'Nodos', 'A'], ['measure', 'Medir', 'M'],
-    ['text', 'Texto', 'T'], ['image', 'Imagen', 'Ctrl+I'],
+    ['select', uiText('Seleccionar'), 'V'], ['rect', uiText('Rectángulo'), 'R'], ['rrect', uiText('Rect. redondeado'), 'Q'], ['ellipse', uiText('Círculo'), 'C'], ['line', uiText('Línea'), 'L'],
+    ['poly', uiText('Polígono'), 'G'], ['star', uiText('Estrella'), 'S'], ['pen', uiText('Pluma (curvas)'), 'P'], ['node', uiText('Nodos'), 'A'], ['measure', uiText('Medir'), 'M'],
+    ['text', uiText('Texto'), 'T'], ['image', uiText('Imagen'), 'Ctrl+I'],
   ];
   const TOOL_KEYS = Object.fromEntries(TOOLS.filter((t) => t[2].length === 1).map((t) => [t[2].toLowerCase(), t[0]]));
-  const fmt = new Intl.NumberFormat('es', {maximumFractionDigits: 2});
+  const fmt = new Intl.NumberFormat(uiLanguage, {maximumFractionDigits: 2});
   const st = {
     objs: [], sel: new Set(), tool: 'select', undo: [], redo: [], clipboard: null, drag: null, pen: null,
     view: {x: 0, y: 0, w: BED.w, h: BED.h}, lockRatio: true, canvases: null,
     crop: null, photo: null, mask: null, goal: null, tone: null, defaults: null, mix: 0, expectPhoto: false,
     guides: {x: [], y: []}, rulers: true, openBlocks: new Set(['divide']), measure: null, nodeSel: null, cursor: null, snapHit: null,
-    division: {source: 'auto', cols: 2, rows: 2, margin: 0, gap: 0, mode: 'lines', border: true, r: 0},
+    division: {source: 'auto', cols: 2, rows: 2, margin: 0, gap: 2, extension: 0, mode: 'lines', border: false, r: 0, preview: false,
+      x: 0, y: 0, w: 210, h: 297},
   };
   let saveHook = () => {};
 
@@ -181,7 +182,7 @@
 
   function make(type, x, y, w, h, extra = {}) {
     const n = st.objs.filter((o) => o.type === type).length + 1;
-    const names = {rect: 'Rectángulo', ellipse: 'Círculo', line: 'Línea', poly: 'Polígono', star: 'Estrella', path: 'Trazo', text: 'Texto', image: 'Imagen'};
+    const names = {rect: uiText('Rectángulo'), ellipse: uiText('Círculo'), line: uiText('Línea'), poly: uiText('Polígono'), star: uiText('Estrella'), path: uiText('Trazo'), text: uiText('Texto'), image: uiText('Imagen')};
     return {id: uid(), type, name: `${names[type]} ${n}`, x, y, w, h, rot: 0, fx: false, fy: false, r: 0, locked: false, hidden: false,
       group: null, op: defaultOp(isBitmap({type}) ? (st.goal === 'color' ? 'color' : 'engrave') : (st.goal === 'engrave' ? 'engrave' : 'cut')), ...extra};
   }
@@ -213,7 +214,11 @@
   }
 
   // ---------------------------------------------------------------- dibujo
-  const unit = () => st.view.w / (svg.getBoundingClientRect().width || st.view.w);
+  const unit = () => {
+    const matrix = svg.getScreenCTM();
+    const scale = matrix ? Math.hypot(matrix.a, matrix.b) : 0;
+    return scale > 0 ? 1 / scale : 1;
+  };
   function point(e) {
     const m = svg.getScreenCTM();
     if (!m) return [0, 0];
@@ -264,7 +269,21 @@
     }
     return inside;
   }
-  const outsideMask = (o) => st.mask && !o.hidden && !(o.type === 'image' && o.clipMask) && ![[0, 0], [o.w, 0], [o.w, o.h], [0, o.h]].map(xf(o)).every((p) => inPolygon(p, st.mask));
+  function insideMask(p) {
+    const mask = st.mask;
+    return inPolygon(p, mask) || mask.some((a, i) => {
+      const b = mask[(i + 1) % mask.length], dx = b[0] - a[0], dy = b[1] - a[1];
+      const lengthSq = dx * dx + dy * dy;
+      const t = lengthSq ? clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lengthSq, 0, 1) : 0;
+      return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) < 0.01;
+    });
+  }
+  function outsideMask(o) {
+    if (!st.mask || o.hidden || (o.type === 'image' && o.clipMask)) return false;
+    const pts = isVector(o) ? worldSubs(o).flatMap((s) => s.pts)
+      : [[0, 0], [o.w, 0], [o.w, o.h], [0, o.h]].map(xf(o));
+    return pts.some((p) => !insideMask(p));
+  }
   function renderMask() {
     layerMask.replaceChildren();
     clipPath.setAttribute('d', st.mask ? 'M' + st.mask.map((p) => `${round(p[0])} ${round(p[1])}`).join('L') + 'Z' : '');
@@ -280,7 +299,7 @@
     }
     $('#ed-bg').setAttribute('opacity', String(1 - st.mix));
     const out = st.objs.filter(outsideMask).length;
-    warn.textContent = out ? `${out} ${out === 1 ? 'objeto sale' : 'objetos salen'} de la superficie reconocida. Muévelos dentro de la máscara.` : '';
+    warn.textContent = out ? uiText`${out} ${out === 1 ? uiText('objeto sale') : uiText('objetos salen')} de la máscara. Revisa su posición sobre la foto.` : '';
   }
   function toLocal(o, p) {
     const a = -(o.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
@@ -293,7 +312,7 @@
   function startCrop(o) {
     const c = o.crop ?? {x: 0, y: 0, w: 1, h: 1}, W = o.w / c.w, H = o.h / c.h;
     st.crop = {id: o.id, rect: {x: 0, y: 0, w: o.w, h: o.h}, full: {x: -c.x * W, y: -c.y * H, w: W, h: H}};
-    hint.textContent = 'Arrastra los bordes o las esquinas hasta dejar solo lo que quieres. Arrastra dentro para mover el recorte. Intro aplica, Esc cancela.';
+    hint.textContent = uiText('Arrastra los bordes o las esquinas hasta dejar solo lo que quieres. Arrastra dentro para mover el recorte. Intro aplica, Esc cancela.');
     changed(false);
   }
   function cancelCrop() { if (st.crop) { st.crop = null; hint.textContent = ''; changed(false); } }
@@ -316,11 +335,11 @@
     mutate(() => { delete o.crop; o.w = W; o.h = H; o.x = center[0] - W / 2; o.y = center[1] - H / 2; });
   };
   function render() {
+    const v = st.view;
+    svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
     layerObjs.replaceChildren(...st.objs.map(shapeNode));
     renderMask();
     renderUi();
-    const v = st.view;
-    svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
     renderGrid();
     svg.classList.toggle('drawing', st.tool !== 'select');
   }
@@ -349,6 +368,7 @@
       layerUi.append(group);
       return;
     }
+    if (st.division.preview && st.openBlocks.has('divide')) renderDivisionPreview(u);
     for (const o of list) {
       layerUi.append(el('g', {transform: transformAttr(o)}, el('rect', {x: 0, y: 0, width: o.w, height: o.h, class: 'ed-sel', 'stroke-width': 1.4 * u, 'stroke-dasharray': `${4 * u} ${3 * u}`, fill: 'none'})));
     }
@@ -386,6 +406,7 @@
   }
 
   // ---------------------------------------------------------------- guías, imán, reglas y medidas
+  const RULER_SIZE = 24;
   const niceStep = (u) => [1, 2, 5, 10, 20, 50, 100, 200].find((n) => n / u >= 55) ?? 200;
   const fmt1 = (v) => fmt.format(Math.round(v * 100) / 100);
   function snapTargets() {
@@ -423,7 +444,7 @@
     return t;
   }
   function renderRulers(u) {
-    const v = st.view, T = 16 * u, step = niceStep(u), minor = step / 5;
+    const v = st.view, T = RULER_SIZE * u, step = niceStep(u), minor = step / 5;
     for (const axis of ['x', 'y']) for (const [i, value] of st.guides[axis].entries()) {
       const a = axis === 'x' ? [value, v.y, value, v.y + v.h] : [v.x, value, v.x + v.w, value];
       layerUi.append(el('line', {x1: a[0], y1: a[1], x2: a[2], y2: a[3], class: 'ed-ruler-guide', stroke: '#18c5d8', 'stroke-width': 1 * u, 'stroke-dasharray': `${6 * u} ${3 * u}`, 'pointer-events': 'none'}),
@@ -437,12 +458,12 @@
     for (let x = Math.ceil((v.x + T) / minor) * minor; x <= v.x + v.w; x += minor) {
       const major = Math.abs(x / step - Math.round(x / step)) < 1e-6;
       ticks.push(`M${round(x)} ${v.y + T}V${v.y + T - (major ? 10 : 5) * u}`);
-      if (major) { const t = el('text', {x: x + 2 * u, y: v.y + 8 * u, 'font-size': 8.5 * u, fill: '#9fb3c8', 'pointer-events': 'none', 'font-family': 'Overpass, sans-serif'}); t.textContent = String(Math.round(x * 100) / 100); labels.push(t); }
+      if (major) { const t = el('text', {x: x + 2 * u, y: v.y + 12 * u, 'font-size': 11 * u, fill: '#d4e0ec', 'pointer-events': 'none', 'font-family': 'Overpass, sans-serif'}); t.textContent = String(Math.round(x * 100) / 100); labels.push(t); }
     }
     for (let y = Math.ceil((v.y + T) / minor) * minor; y <= v.y + v.h; y += minor) {
       const major = Math.abs(y / step - Math.round(y / step)) < 1e-6;
       ticks.push(`M${v.x + T} ${round(y)}H${v.x + T - (major ? 10 : 5) * u}`);
-      if (major) { const t = el('text', {x: v.x + 1.5 * u, y: y - 2 * u, 'font-size': 8.5 * u, fill: '#9fb3c8', 'pointer-events': 'none', 'font-family': 'Overpass, sans-serif'}); t.textContent = String(Math.round(y * 100) / 100); labels.push(t); }
+      if (major) { const t = el('text', {x: v.x + 2 * u, y: y - 2 * u, 'font-size': 11 * u, fill: '#d4e0ec', 'pointer-events': 'none', 'font-family': 'Overpass, sans-serif'}); t.textContent = String(Math.round(y * 100) / 100); labels.push(t); }
     }
     layerUi.append(el('path', {d: ticks.join(''), stroke: '#9fb3c8', 'stroke-width': 0.8 * u, fill: 'none', 'pointer-events': 'none'}), ...labels,
       el('rect', {x: v.x, y: v.y, width: T, height: T, fill: '#16314d', 'pointer-events': 'none'}));
@@ -458,7 +479,7 @@
     layerUi.append(el('line', {x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: '#f4a800', 'stroke-width': 1.4 * u, 'pointer-events': 'none'}),
       el('path', {d: `M${a[0]} ${a[1]}H${b[0]}V${b[1]}`, stroke: '#f4a800', 'stroke-width': 0.8 * u, 'stroke-dasharray': `${3 * u} ${3 * u}`, fill: 'none', 'pointer-events': 'none'}),
       el('circle', {cx: a[0], cy: a[1], r: 3 * u, fill: '#f4a800', 'pointer-events': 'none'}), el('circle', {cx: b[0], cy: b[1], r: 3 * u, fill: '#f4a800', 'pointer-events': 'none'}),
-      hud((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 8 * u, `${fmt1(len)} mm · ${fmt1(angleOf(a, b))}°`, u),
+      hud((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 8 * u, uiText`${fmt1(len)} mm · ${fmt1(angleOf(a, b))}°`, u),
       hud((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 8 * u, `Δx ${fmt1(b[0] - a[0])}  Δy ${fmt1(b[1] - a[1])}`, u));
   }
 
@@ -507,7 +528,7 @@
     for (const key of ['r', 'cr', 'sides', 'ratio']) delete o[key];
     if (o.type !== 'line') o.type = 'path';
     o.subs = wsubs.map((s) => ({closed: s.closed, nodes: s.nodes.map((n) => {
-      const out = {p: [round((n.p[0] - x0) / w), round((n.p[1] - y0) / hh)]};
+      const out = {p: [(n.p[0] - x0) / w, (n.p[1] - y0) / hh]};
       out.i = n.i ? [round(n.i[0] / w), round(n.i[1] / hh)] : null;
       out.o = n.o ? [round(n.o[0] / w), round(n.o[1] / hh)] : null;
       if (n.s) out.s = true;
@@ -521,7 +542,7 @@
     if (!o || !isVector(o) || o.locked) return false;
     if (!(o.type === 'path' || o.type === 'line') || !o.subs.every((s) => s.nodes) || o.rot || o.fx || o.fy) {
       const subs = nodesFromShape(o);
-      if (!subs) { alert('Este trazo tiene demasiados puntos para editarlo nodo a nodo (máximo 250).'); return false; }
+      if (!subs) { alert(uiText('Este trazo tiene demasiados puntos para editarlo nodo a nodo (máximo 250).')); return false; }
       mutate(() => commitNodes(o, subs));
     }
     st.nodeSel = null;
@@ -579,7 +600,7 @@
     const o = nodeTool(), sel = st.nodeSel;
     if (!o || !sel) return;
     const wsubs = worldNodes(o), sub = wsubs[sel.s];
-    if (!sub || sub.nodes.length <= (sub.closed ? 3 : 2)) { alert('Un trazo necesita al menos 2 nodos (3 si está cerrado).'); return; }
+    if (!sub || sub.nodes.length <= (sub.closed ? 3 : 2)) { alert(uiText('Un trazo necesita al menos 2 nodos (3 si está cerrado).')); return; }
     mutate(() => { sub.nodes.splice(sel.i, 1); commitNodes(o, wsubs); });
     st.nodeSel = null;
     changed(false);
@@ -635,22 +656,22 @@
     if (tool !== 'measure') st.measure = null;
     if (tool === 'node') {
       const one = selected()[0];
-      if (selected().length !== 1 || !one || !enterNodeEdit(one)) { st.tool = tool = 'select'; hint.textContent = 'Selecciona primero una forma o un trazo para editar sus nodos.'; renderToolbox(); changed(false); return; }
+      if (selected().length !== 1 || !one || !enterNodeEdit(one)) { st.tool = tool = 'select'; hint.textContent = uiText('Selecciona primero una forma o un trazo para editar sus nodos.'); renderToolbox(); changed(false); return; }
     } else if (tool !== 'select') st.sel = new Set();
     st.nodeSel = null;
     hint.textContent = {
-      select: 'Haz clic en un objeto. Mayús suma a la selección. Flechas lo mueven.',
-      rect: 'Arrastra para dibujar. Mayús para un cuadrado.', rrect: 'Arrastra para dibujar. El radio de las esquinas se ajusta en Propiedades.', ellipse: 'Arrastra para dibujar. Mayús para un círculo perfecto.',
-      line: 'Arrastra para trazar. Mayús fuerza ángulos de 15°. Alt desactiva el imán.', poly: 'Arrastra para dibujar el polígono.', star: 'Arrastra para dibujar la estrella.',
-      pen: 'Clic para puntos rectos; clic y arrastre para curvas. Doble clic o Intro termina; clic en el primer punto cierra. Esc cancela.',
-      node: 'Arrastra nodos y asas. Clic sobre el trazo añade un nodo. Doble clic en un nodo alterna esquina/curva. Supr borra el nodo. Esc sale.',
-      measure: 'Arrastra para medir distancia y ángulo. La medida se queda hasta que cambies de herramienta. Mayús fuerza 15°.', text: 'Haz clic en el lienzo donde quieras el texto.',
+      select: uiText('Haz clic en un objeto. Mayús suma a la selección. Flechas lo mueven.'),
+      rect: uiText('Arrastra para dibujar. Mayús para un cuadrado.'), rrect: uiText('Arrastra para dibujar. El radio de las esquinas se ajusta en Propiedades.'), ellipse: uiText('Arrastra para dibujar. Mayús para un círculo perfecto.'),
+      line: uiText('Arrastra para trazar. Mayús fuerza ángulos de 15°. Alt desactiva el imán.'), poly: uiText('Arrastra para dibujar el polígono.'), star: uiText('Arrastra para dibujar la estrella.'),
+      pen: uiText('Clic para puntos rectos; clic y arrastre para curvas. Doble clic o Intro termina; clic en el primer punto cierra. Esc cancela.'),
+      node: uiText('Arrastra nodos y asas. Clic sobre el trazo añade un nodo. Doble clic en un nodo alterna esquina/curva. Supr borra el nodo. Esc sale.'),
+      measure: uiText('Arrastra para medir distancia y ángulo. La medida se queda hasta que cambies de herramienta. Mayús fuerza 15°.'), text: uiText('Haz clic en el lienzo donde quieras el texto.'),
     }[tool] ?? '';
     renderToolbox();
     changed(false);
   }
   function renderToolbox() {
-    $('#ed-toolbox').replaceChildren(h('button', {type: 'button', class: 'ed-tool ed-tool-lib', title: 'Biblioteca de formas', onclick: () => window.openShapes?.()}, h('span', {}, 'Formas…'), h('kbd', {}, '▦')), ...TOOLS.map(([id, label, key]) => h('button', {
+    $('#ed-toolbox').replaceChildren(h('button', {type: 'button', class: 'ed-tool ed-tool-lib', title: uiText('Biblioteca de formas'), onclick: () => window.openShapes?.()}, h('span', {}, uiText('Formas…')), h('kbd', {}, '▦')), ...TOOLS.map(([id, label, key]) => h('button', {
       type: 'button', class: 'ed-tool', 'aria-pressed': String(st.tool === id), title: `${label} (${key})`, onclick: () => setTool(id),
     }, h('span', {}, label), h('kbd', {}, key))));
   }
@@ -874,7 +895,7 @@
     }
   });
   function finishGuide(d, p) {
-    const list = st.guides[d.axis], v = st.view, T = 16 * unit();
+    const list = st.guides[d.axis], v = st.view, T = RULER_SIZE * unit();
     const onRuler = st.rulers && (d.axis === 'x' ? p[0] < v.x + T : p[1] < v.y + T);
     const outside = d.axis === 'x' ? p[0] < v.x || p[0] > v.x + v.w : p[1] < v.y || p[1] > v.y + v.h;
     if (onRuler || outside) list.splice(d.idx, 1);
@@ -950,7 +971,7 @@
     node.setAttribute('opacity', '.7');
     layerUi.append(node);
     const u = unit();
-    const label = st.tool === 'line' ? `${fmt1(Math.hypot(b.x2 - b.x1, b.y2 - b.y1))} mm · ${fmt1(angleOf([b.x1, b.y1], [b.x2, b.y2]))}°` : `${fmt1(b.w)} × ${fmt1(b.h)} mm`;
+    const label = st.tool === 'line' ? uiText`${fmt1(Math.hypot(b.x2 - b.x1, b.y2 - b.y1))} mm · ${fmt1(angleOf([b.x1, b.y1], [b.x2, b.y2]))}°` : `${fmt1(b.w)} × ${fmt1(b.h)} mm`;
     layerUi.append(hud(b.x + b.w / 2, b.y - 6 * u, label, u));
   }
   function shapeFromDraft(b) {
@@ -1005,7 +1026,7 @@
     o.h = Math.max(1, o.size * 1.2 * lines.length);
   }
   function addText(p) {
-    const o = make('text', p[0], p[1], 10, 10, {text: 'Texto', size: 10, bold: false, spacing: 0, font: 'Overpass'});
+    const o = make('text', p[0], p[1], 10, 10, {text: uiText('Texto'), size: 10, bold: false, spacing: 0, font: 'Overpass'});
     measureText(o);
     mutate(() => { st.objs.push(o); st.sel = new Set([o.id]); });
     setTool('select');
@@ -1040,7 +1061,7 @@
   function importSvg(text, name) {
     const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
     const root = doc.documentElement;
-    if (root.localName !== 'svg' || doc.querySelector('parsererror')) throw new Error('El archivo no es un SVG válido.');
+    if (root.localName !== 'svg' || doc.querySelector('parsererror')) throw new Error(uiText('El archivo no es un SVG válido.'));
     const host = h('div', {class: 'ed-offscreen'});
     const live = document.importNode(root, true);
     live.removeAttribute('width'); live.removeAttribute('height');
@@ -1080,7 +1101,7 @@
           if (pts.length > 1) subs.push({closed: closed || (part ? /z\s*$/i.test(part) : false), pts});
         }
       });
-      if (!subs.length) throw new Error('El SVG no tiene trazos que se puedan procesar.');
+      if (!subs.length) throw new Error(uiText('El SVG no tiene trazos que se puedan procesar.'));
       const xs = subs.flatMap((s) => s.pts.map((q) => q[0])), ys = subs.flatMap((s) => s.pts.map((q) => q[1]));
       const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(Math.max(...xs) - x0, 0.001), hh = Math.max(Math.max(...ys) - y0, 0.001);
       const scale = Math.min(1, (BED.w - 4) / w, (BED.h - 4) / hh);
@@ -1097,9 +1118,9 @@
     try {
       if (/\.svg$/i.test(file.name)) importSvg(await file.text(), file.name);
       else if (/\.(png|jpe?g|gif|bmp|webp)$/i.test(file.name)) await addImage(file);
-      else throw new Error('Formato no admitido. Usa SVG, PNG, JPG, GIF, BMP o WEBP.');
+      else throw new Error(uiText('Formato no admitido. Usa SVG, PNG, JPG, GIF, BMP o WEBP.'));
     } catch (error) {
-      alert(error.message || 'No pude importar el archivo.');
+      alert(error.message || uiText('No pude importar el archivo.'));
     }
   }
   $('#ed-import').addEventListener('change', async (e) => {
@@ -1121,8 +1142,10 @@
     render();
   }
   function fit() {
-    const pad = st.rulers ? 18 * BED.w / (svg.getBoundingClientRect().width || BED.w) : 0;   // sitio para las reglas
-    st.view = {x: -pad, y: -pad, w: BED.w + pad, h: BED.h + pad};
+    const {width, height} = svg.getBoundingClientRect();
+    const pad = st.rulers ? RULER_SIZE * Math.max(BED.w / Math.max(width - RULER_SIZE, 1), BED.h / Math.max(height - RULER_SIZE, 1)) : 0;
+    const inset = width > RULER_SIZE && height > RULER_SIZE ? pad : RULER_SIZE;
+    st.view = {x: -inset, y: -inset, w: BED.w + inset, h: BED.h + inset};
     render();
   }
   $('#ed-zoom-in').addEventListener('click', () => zoom(0.8));
@@ -1222,15 +1245,15 @@
     const raw = prompt(message, fallback);
     if (raw == null) return null;
     const nums = raw.split(/[,;\s]+/).filter(Boolean).map(Number);
-    return nums.length >= count && nums.every(Number.isFinite) ? nums : (alert('Escribe los números separados por comas.'), null);
+    return nums.length >= count && nums.every(Number.isFinite) ? nums : (alert(uiText('Escribe los números separados por comas.')), null);
   }
   function gridArray() {
     const list = selected();
     if (!list.length) return;
-    const v = ask('Columnas, filas, separación X (mm), separación Y (mm)', '3,3,5,5', 4);
+    const v = ask(uiText('Columnas, filas, separación X (mm), separación Y (mm)'), '3,3,5,5', 4);
     if (!v) return;
     const [cols, rows, gx, gy] = [clamp(Math.round(v[0]), 1, 30), clamp(Math.round(v[1]), 1, 30), v[2], v[3]], b = selBounds(list);
-    if (cols * rows * list.length > 400) { alert('La matriz tendría demasiados objetos (máximo 400).'); return; }
+    if (cols * rows * list.length > 400) { alert(uiText('La matriz tendría demasiados objetos (máximo 400).')); return; }
     mutate(() => {
       const added = [];
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -1250,7 +1273,7 @@
   function circularArray() {
     const list = selected();
     if (!list.length) return;
-    const v = ask('Copias en total, radio (mm), ángulo total (°)', '6,30,360', 3);
+    const v = ask(uiText('Copias en total, radio (mm), ángulo total (°)'), '6,30,360', 3);
     if (!v) return;
     const n = clamp(Math.round(v[0]), 2, 100), radius = v[1], total = v[2], b = selBounds(list);
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2 + radius;
@@ -1332,27 +1355,27 @@
     const inv = h('input', {type: 'checkbox', checked: Boolean(o.adj?.inv)});
     inv.addEventListener('change', () => mutate(() => { a().inv = inv.checked; }));
     return h('div', {class: 'ed-adjust'},
-      slider('Brillo', 'b'), slider('Contraste', 'c'),
-      h('label', {class: 'ed-check'}, inv, h('span', {}, 'Invertir (lo claro se graba)')),
-      btn('Restablecer ajustes', () => mutate(() => { delete o.adj; }), 'Volver a la imagen original', !hasAdj(o)));
+      slider(uiText('Brillo'), 'b'), slider(uiText('Contraste'), 'c'),
+      h('label', {class: 'ed-check'}, inv, h('span', {}, uiText('Invertir (lo claro se graba)'))),
+      btn(uiText('Restablecer ajustes'), () => mutate(() => { delete o.adj; }), uiText('Volver a la imagen original'), !hasAdj(o)));
   }
   function cropPanel() {
     const k = st.crop, o = byId(k.id), r = k.rect;
-    const kids = [h('div', {class: 'inspector-top'}, h('h2', {}, 'Recortar imagen'), h('p', {}, `${o.name}`))];
+    const kids = [h('div', {class: 'inspector-top'}, h('h2', {}, uiText('Recortar imagen')), h('p', {}, `${o.name}`))];
     kids.push(h('div', {class: 'ed-body'},
-      h('p', {class: 'machine-note'}, `Queda ${fmt.format(r.w)} × ${fmt.format(r.h)} mm de ${fmt.format(k.full.w)} × ${fmt.format(k.full.h)} mm. Lo oscuro se descarta.`),
-      h('div', {class: 'ed-btns ed-btns-tight'}, btn('Aplicar recorte', applyCrop, 'Intro'), btn('Cancelar', cancelCrop, 'Esc'),
-        btn('Restablecer', () => { st.crop.rect = {...st.crop.full}; renderUi(); renderProps(); }, 'Recuperar toda la imagen'))));
+      h('p', {class: 'machine-note'}, uiText`Queda ${fmt.format(r.w)} × ${fmt.format(r.h)} mm de ${fmt.format(k.full.w)} × ${fmt.format(k.full.h)} mm. Lo oscuro se descarta.`),
+      h('div', {class: 'ed-btns ed-btns-tight'}, btn(uiText('Aplicar recorte'), applyCrop, uiText('Intro')), btn(uiText('Cancelar'), cancelCrop, 'Esc'),
+        btn(uiText('Restablecer'), () => { st.crop.rect = {...st.crop.full}; renderUi(); renderProps(); }, uiText('Recuperar toda la imagen')))));
     props.replaceChildren(...kids);
   }
   function renderProps() {
     if (st.crop && byId(st.crop.id)) { cropPanel(); return; }
     const list = selected();
     const kids = [];
-    kids.push(h('div', {class: 'inspector-top'}, h('h2', {}, list.length ? (list.length > 1 ? `${list.length} objetos` : list[0].name) : 'Propiedades'),
-      h('p', {}, list.length ? '' : 'Selecciona un objeto o elige una herramienta a la izquierda.')));
+    kids.push(h('div', {class: 'inspector-top'}, h('h2', {}, list.length ? (list.length > 1 ? `${list.length} objetos` : list[0].name) : uiText('Propiedades')),
+      h('p', {}, list.length ? '' : uiText('Selecciona un objeto o elige una herramienta a la izquierda.'))));
     if (!list.length) {
-      kids.push(h('div', {class: 'ed-body'}, h('p', {class: 'machine-note'}, `Lienzo de ${BED.w} × ${BED.h} mm. Los objetos se procesan por trabajos: pulsa «Procesar» cuando termines.`), ...toolsPanel()));
+      kids.push(h('div', {class: 'ed-body'}, h('p', {class: 'machine-note'}, uiText`Lienzo de ${BED.w} × ${BED.h} mm. Los objetos se procesan por trabajos: pulsa «Procesar» cuando termines.`), ...toolsPanel()));
       props.replaceChildren(...kids);
       return;
     }
@@ -1360,51 +1383,51 @@
     const body = [];
     body.push(h('div', {class: 'ed-row'},
       numberField('X (mm)', b.x, (v) => mutate(() => list.forEach((o) => { o.x += v - b.x; }))),
-      numberField('Y (mm)', b.y, (v) => mutate(() => list.forEach((o) => { o.y += v - b.y; })))));
+      numberField(uiText('Y (mm)'), b.y, (v) => mutate(() => list.forEach((o) => { o.y += v - b.y; })))));
     if (one) {
       const ratio = one.w / one.h;
       const sizeRow = h('div', {class: 'ed-row'},
-        numberField('Ancho (mm)', one.w, (v) => mutate(() => { one.w = Math.max(0.1, v); if (st.lockRatio && ratio) one.h = one.w / ratio; }), {min: 0.1, disabled: one.type === 'text'}),
-        numberField('Alto (mm)', one.h, (v) => mutate(() => { one.h = Math.max(0.1, v); if (st.lockRatio && ratio) one.w = one.h * ratio; }), {min: 0.1, disabled: one.type === 'text'}));
+        numberField(uiText('Ancho (mm)'), one.w, (v) => mutate(() => { one.w = Math.max(0.1, v); if (st.lockRatio && ratio) one.h = one.w / ratio; }), {min: 0.1, disabled: one.type === 'text'}),
+        numberField(uiText('Alto (mm)'), one.h, (v) => mutate(() => { one.h = Math.max(0.1, v); if (st.lockRatio && ratio) one.w = one.h * ratio; }), {min: 0.1, disabled: one.type === 'text'}));
       body.push(sizeRow);
       const lock = h('input', {type: 'checkbox', checked: st.lockRatio});
       lock.addEventListener('change', () => { st.lockRatio = lock.checked; });
-      body.push(h('label', {class: 'ed-check'}, lock, h('span', {}, 'Mantener proporción')));
-      body.push(numberField('Giro (°)', one.rot, (v) => mutate(() => { one.rot = ((v % 360) + 360) % 360; }), {step: 1}));
-      if (one.type === 'rect') body.push(numberField('Radio de esquina (mm)', one.r, (v) => mutate(() => { one.r = Math.max(0, v); }), {min: 0}));
+      body.push(h('label', {class: 'ed-check'}, lock, h('span', {}, uiText('Mantener proporción'))));
+      body.push(numberField(uiText('Giro (°)'), one.rot, (v) => mutate(() => { one.rot = ((v % 360) + 360) % 360; }), {step: 1}));
+      if (one.type === 'rect') body.push(numberField(uiText('Radio de esquina (mm)'), one.r, (v) => mutate(() => { one.r = Math.max(0, v); }), {min: 0}));
       if (one.type === 'poly' || one.type === 'star' || (one.type === 'path' && one.subs.every((sb) => !sb.nodes && sb.pts.length <= 80)))
-        body.push(numberField('Redondear esquinas (mm)', one.cr || 0, (v) => mutate(() => { one.cr = Math.max(0, v); }), {min: 0}));
+        body.push(numberField(uiText('Redondear esquinas (mm)'), one.cr || 0, (v) => mutate(() => { one.cr = Math.max(0, v); }), {min: 0}));
       if (one.type === 'line' && one.subs.length === 1 && one.subs[0].pts && !one.subs[0].nodes) body.push(...lineFields(one));
-      if (isVector(one) && !one.locked && st.tool !== 'node') body.push(btn('Editar nodos…', () => { st.sel = new Set([one.id]); setTool('node'); }, 'Convierte la forma en un trazo editable (A)'));
+      if (isVector(one) && !one.locked && st.tool !== 'node') body.push(btn(uiText('Editar nodos…'), () => { st.sel = new Set([one.id]); setTool('node'); }, uiText('Convierte la forma en un trazo editable (A)')));
       if (st.tool === 'node') body.push(...nodeFields());
       if (one.type === 'poly' || one.type === 'star')
-        body.push(numberField(one.type === 'star' ? 'Puntas' : 'Lados', one.sides, (v) => mutate(() => { one.sides = clamp(Math.round(v), 3, 24); }), {step: 1, min: 3, max: 24}));
-      if (one.type === 'star') body.push(numberField('Profundidad (0,1–0,95)', one.ratio, (v) => mutate(() => { one.ratio = clamp(v, 0.1, 0.95); }), {step: 0.05, min: 0.1, max: 0.95}));
+        body.push(numberField(one.type === 'star' ? uiText('Puntas') : uiText('Lados'), one.sides, (v) => mutate(() => { one.sides = clamp(Math.round(v), 3, 24); }), {step: 1, min: 3, max: 24}));
+      if (one.type === 'star') body.push(numberField(uiText('Profundidad (0,1–0,95)'), one.ratio, (v) => mutate(() => { one.ratio = clamp(v, 0.1, 0.95); }), {step: 0.05, min: 0.1, max: 0.95}));
       if (one.type === 'text') {
         const ta = h('textarea', {id: 'ed-text-input', rows: 3, maxlength: 400});
         ta.value = one.text;
         ta.addEventListener('input', () => { one.text = ta.value || ' '; measureText(one); render(); });
         ta.addEventListener('change', () => { mutate(() => {}); });
-        body.push(h('label', {class: 'ed-field'}, 'Texto', ta));
+        body.push(h('label', {class: 'ed-field'}, uiText('Texto'), ta));
         body.push(fontField(one));
         body.push(h('div', {class: 'ed-row'},
-          numberField('Tamaño (mm)', one.size, (v) => mutate(() => { one.size = clamp(v, 1, 200); measureText(one); }), {min: 1, max: 200}),
-          numberField('Espaciado (mm)', one.spacing || 0, (v) => mutate(() => { one.spacing = clamp(v, -2, 20); measureText(one); }))));
+          numberField(uiText('Tamaño (mm)'), one.size, (v) => mutate(() => { one.size = clamp(v, 1, 200); measureText(one); }), {min: 1, max: 200}),
+          numberField(uiText('Espaciado (mm)'), one.spacing || 0, (v) => mutate(() => { one.spacing = clamp(v, -2, 20); measureText(one); }))));
         const bold = h('input', {type: 'checkbox', checked: Boolean(one.bold)});
         bold.addEventListener('change', () => mutate(() => { one.bold = bold.checked; measureText(one); }));
-        body.push(h('label', {class: 'ed-check'}, bold, h('span', {}, 'Negrita')));
-        body.push(h('p', {class: 'machine-note'}, 'El texto se graba como imagen. No se puede cortar como vector.'));
+        body.push(h('label', {class: 'ed-check'}, bold, h('span', {}, uiText('Negrita'))));
+        body.push(h('p', {class: 'machine-note'}, uiText('El texto se graba como imagen. No se puede cortar como vector.')));
       }
     }
     if (one?.type === 'image') {
-      body.push(h('div', {class: 'ed-sep'}, 'Imagen'));
-      body.push(h('div', {class: 'ed-btns ed-btns-tight'}, btn('Recortar…', () => startCrop(one), 'Recortar la imagen', one.locked),
-        btn('Quitar recorte', () => clearCrop(one), 'Volver a la imagen completa', !one.crop)));
+      body.push(h('div', {class: 'ed-sep'}, uiText('Imagen')));
+      body.push(h('div', {class: 'ed-btns ed-btns-tight'}, btn(uiText('Recortar…'), () => startCrop(one), uiText('Recortar la imagen'), one.locked),
+        btn(uiText('Quitar recorte'), () => clearCrop(one), uiText('Volver a la imagen completa'), !one.crop)));
       const clip = h('input', {type: 'checkbox', checked: Boolean(one.clipMask), disabled: !st.mask});
       clip.addEventListener('change', () => mutate(() => { one.clipMask = clip.checked; }));
       body.push(adjustControls(one));
-      body.push(h('label', {class: 'ed-check', title: st.mask ? '' : 'Haz una foto de la mesa y marca la máscara en el asistente para usarlo'}, clip,
-        h('span', {}, 'Recortar a la máscara: lo que salga no se graba')));
+      body.push(h('label', {class: 'ed-check', title: st.mask ? '' : uiText('Haz una foto de la mesa y marca la máscara en el asistente para usarlo')}, clip,
+        h('span', {}, uiText('Recortar a la máscara: lo que salga no se graba'))));
     }
     // operación
     const ops = list.filter((o) => isVector(o) || isBitmap(o));
@@ -1413,26 +1436,26 @@
       const mode = h('select', {});
       const modes = ops.some(isBitmap) ? ['engrave', 'color'] : ops.some((o) => o.type === 'image') ? ['engrave', 'color'] : ['cut', 'engrave'];
       for (const m of modes) mode.append(h('option', {value: m, selected: allSame && first.mode === m}, OPS[m]));
-      if (!allSame) mode.prepend(h('option', {value: '', selected: true}, 'Varias'));
+      if (!allSame) mode.prepend(h('option', {value: '', selected: true}, uiText('Varias')));
       mode.addEventListener('change', () => { if (mode.value) mutate(() => ops.forEach((o) => { o.op = {...defaultOp(mode.value), ...(mode.value === 'color' ? {} : {}), mode: mode.value}; })); });
-      body.push(h('div', {class: 'ed-sep'}, 'Qué hará la M2'), h('label', {class: 'ed-field'}, 'Operación', mode));
+      body.push(h('div', {class: 'ed-sep'}, uiText('Qué hará la M2')), h('label', {class: 'ed-field'}, uiText('Operación'), mode));
       if (allSame && first.mode !== 'color') {
         body.push(h('div', {class: 'ed-row'},
-          numberField('Potencia (%)', first.power, (v) => mutate(() => ops.forEach((o) => { o.op.power = clamp(v, 1, first.mode === 'cut' ? 100 : 60); })), {step: 1, min: 1, max: 100}),
-          numberField('Rapidez (mm/s)', first.speed, (v) => mutate(() => ops.forEach((o) => { o.op.speed = clamp(v, first.mode === 'cut' ? 3 : 8, 100); })), {step: 1, min: 3, max: 100})));
-        body.push(numberField('Pasadas', first.passes, (v) => mutate(() => ops.forEach((o) => { o.op.passes = clamp(Math.round(v), 1, 10); })), {step: 1, min: 1, max: 10}));
+          numberField(uiText('Potencia (%)'), first.power, (v) => mutate(() => ops.forEach((o) => { o.op.power = clamp(v, 1, first.mode === 'cut' ? 100 : 60); })), {step: 1, min: 1, max: 100}),
+          numberField(uiText('Rapidez (mm/s)'), first.speed, (v) => mutate(() => ops.forEach((o) => { o.op.speed = clamp(v, first.mode === 'cut' ? 3 : 8, 100); })), {step: 1, min: 3, max: 100})));
+        body.push(numberField(uiText('Pasadas'), first.passes, (v) => mutate(() => ops.forEach((o) => { o.op.passes = clamp(Math.round(v), 1, 10); })), {step: 1, min: 1, max: 10}));
         body.push(presetRow(ops));
-      } else if (allSame) body.push(h('p', {class: 'machine-note'}, 'El color usa los parámetros calibrados del módulo de tinta.'));
+      } else if (allSame) body.push(h('p', {class: 'machine-note'}, uiText('El color usa los parámetros calibrados del módulo de tinta.')));
     }
     kids.push(h('div', {class: 'ed-body'}, ...body));
     kids.push(h('div', {class: 'ed-body'}, ...toolsPanel()));
-    kids.push(h('div', {class: 'ed-sep'}, 'Alinear'));
-    kids.push(h('div', {class: 'ed-btns'}, ...[['left', 'Izq.'], ['hcenter', 'Centro H'], ['right', 'Der.'], ['top', 'Arriba'], ['vcenter', 'Centro V'], ['bottom', 'Abajo'], ['center', 'Centro']].map(([k, l]) => btn(l, () => alignTo(k), `Alinear: ${l}`, locked))));
-    kids.push(h('div', {class: 'ed-btns'}, btn('Distribuir H', () => distribute('h'), 'Distribuir horizontalmente', list.length < 3), btn('Distribuir V', () => distribute('v'), 'Distribuir verticalmente', list.length < 3)));
-    kids.push(h('div', {class: 'ed-sep'}, 'Ordenar y editar'));
-    kids.push(h('div', {class: 'ed-btns'}, btn('Al frente', () => arrange('front')), btn('Adelante', () => arrange('forward')), btn('Atrás', () => arrange('backward')), btn('Al fondo', () => arrange('back'))));
-    kids.push(h('div', {class: 'ed-btns'}, btn('Reflejar H', () => reflect('h')), btn('Reflejar V', () => reflect('v')), btn('Agrupar', group, 'Agrupar (Ctrl+G)', list.length < 2),
-      btn('Desagrupar', ungroup, 'Desagrupar (Ctrl+Mayús+G)', !list.some((o) => o.group)), btn('Duplicar', duplicate), btn('Matriz', gridArray, 'Matriz de cuadrícula'), btn('Matriz circular', circularArray), btn('Eliminar', remove, 'Eliminar (Supr)')));
+    kids.push(h('div', {class: 'ed-sep'}, uiText('Alinear')));
+    kids.push(h('div', {class: 'ed-btns'}, ...[['left', uiText('Izq.')], ['hcenter', uiText('Centro H')], ['right', uiText('Der.')], ['top', uiText('Arriba')], ['vcenter', uiText('Centro V')], ['bottom', uiText('Abajo')], ['center', uiText('Centro')]].map(([k, l]) => btn(l, () => alignTo(k), uiText`Alinear: ${l}`, locked))));
+    kids.push(h('div', {class: 'ed-btns'}, btn(uiText('Distribuir H'), () => distribute('h'), uiText('Distribuir horizontalmente'), list.length < 3), btn(uiText('Distribuir V'), () => distribute('v'), uiText('Distribuir verticalmente'), list.length < 3)));
+    kids.push(h('div', {class: 'ed-sep'}, uiText('Ordenar y editar')));
+    kids.push(h('div', {class: 'ed-btns'}, btn(uiText('Al frente'), () => arrange('front')), btn(uiText('Adelante'), () => arrange('forward')), btn(uiText('Atrás'), () => arrange('backward')), btn(uiText('Al fondo'), () => arrange('back'))));
+    kids.push(h('div', {class: 'ed-btns'}, btn(uiText('Reflejar H'), () => reflect('h')), btn(uiText('Reflejar V'), () => reflect('v')), btn(uiText('Agrupar'), group, uiText('Agrupar (Ctrl+G)'), list.length < 2),
+      btn(uiText('Desagrupar'), ungroup, uiText('Desagrupar (Ctrl+Mayús+G)'), !list.some((o) => o.group)), btn(uiText('Duplicar'), duplicate), btn(uiText('Matriz'), gridArray, uiText('Matriz de cuadrícula')), btn(uiText('Matriz circular'), circularArray), btn(uiText('Eliminar'), remove, uiText('Eliminar (Supr)'))));
     props.replaceChildren(...kids);
   }
 
@@ -1445,62 +1468,134 @@
     const [a, b] = worldSubs(o)[0].pts, len = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = angleOf(a, b);
     const apply = (na, nb) => mutate(() => setLine(o, na, nb));
     const polar = (l, deg) => [a[0] + l * Math.cos(deg * Math.PI / 180), a[1] + l * Math.sin(deg * Math.PI / 180)];
-    return [h('div', {class: 'ed-sep'}, 'Línea'),
-      h('div', {class: 'ed-row'}, numberField('Inicio X', a[0], (v) => apply([v, a[1]], b)), numberField('Inicio Y', a[1], (v) => apply([a[0], v], b))),
-      h('div', {class: 'ed-row'}, numberField('Fin X', b[0], (v) => apply(a, [v, b[1]])), numberField('Fin Y', b[1], (v) => apply(a, [b[0], v]))),
-      h('div', {class: 'ed-row'}, numberField('Longitud (mm)', len, (v) => apply(a, polar(Math.max(0.1, v), ang)), {min: 0.1}),
-        numberField('Ángulo (°)', ang, (v) => apply(a, polar(len, v)), {step: 1})),
-      h('p', {class: 'machine-note'}, 'Ángulo: 0° apunta a la derecha y crece hacia abajo. Mayús al dibujar fuerza saltos de 15°.')];
+    return [h('div', {class: 'ed-sep'}, uiText('Línea')),
+      h('div', {class: 'ed-row'}, numberField(uiText('Inicio X'), a[0], (v) => apply([v, a[1]], b)), numberField(uiText('Inicio Y'), a[1], (v) => apply([a[0], v], b))),
+      h('div', {class: 'ed-row'}, numberField(uiText('Fin X'), b[0], (v) => apply(a, [v, b[1]])), numberField(uiText('Fin Y'), b[1], (v) => apply(a, [b[0], v]))),
+      h('div', {class: 'ed-row'}, numberField(uiText('Longitud (mm)'), len, (v) => apply(a, polar(Math.max(0.1, v), ang)), {min: 0.1}),
+        numberField(uiText('Ángulo (°)'), ang, (v) => apply(a, polar(len, v)), {step: 1})),
+      h('p', {class: 'machine-note'}, uiText('Ángulo: 0° apunta a la derecha y crece hacia abajo. Mayús al dibujar fuerza saltos de 15°.'))];
   }
   function nodeFields() {
     const o = nodeTool();
     if (!o) return [];
     const sel = st.nodeSel, wsubs = worldNodes(o), n = sel && wsubs[sel.s]?.nodes[sel.i];
-    const out = [h('div', {class: 'ed-sep'}, 'Nodos')];
+    const out = [h('div', {class: 'ed-sep'}, uiText('Nodos'))];
     if (n) {
       const set = (idx, v) => { const ws = worldNodes(o); ws[sel.s].nodes[sel.i].p[idx] = v; mutate(() => commitNodes(o, ws)); };
-      out.push(h('div', {class: 'ed-row'}, numberField('Nodo X', n.p[0], (v) => set(0, v)), numberField('Nodo Y', n.p[1], (v) => set(1, v))));
-      out.push(h('div', {class: 'ed-btns ed-btns-tight'}, btn(n.s || n.i || n.o ? 'Hacer esquina' : 'Hacer curva', () => toggleSmooth(sel.s, sel.i)), btn('Eliminar nodo', deleteNode, 'Supr')));
-    } else out.push(h('p', {class: 'machine-note'}, 'Haz clic en un nodo para moverlo con precisión. Clic sobre el trazo añade uno.'));
-    out.push(h('div', {class: 'ed-btns ed-btns-tight'}, btn('Todo curvas', () => nodeSetAll(true)), btn('Todo esquinas', () => nodeSetAll(false)),
-      btn(o.subs.every((sb) => sb.closed) ? 'Abrir trazo' : 'Cerrar trazo', toggleClosed), btn('Terminar', () => setTool('select'), 'Esc')));
+      out.push(h('div', {class: 'ed-row'}, numberField(uiText('Nodo X'), n.p[0], (v) => set(0, v)), numberField(uiText('Nodo Y'), n.p[1], (v) => set(1, v))));
+      out.push(h('div', {class: 'ed-btns ed-btns-tight'}, btn(n.s || n.i || n.o ? uiText('Hacer esquina') : uiText('Hacer curva'), () => toggleSmooth(sel.s, sel.i)), btn(uiText('Eliminar nodo'), deleteNode, uiText('Supr'))));
+    } else out.push(h('p', {class: 'machine-note'}, uiText('Haz clic en un nodo para moverlo con precisión. Clic sobre el trazo añade uno.')));
+    out.push(h('div', {class: 'ed-btns ed-btns-tight'}, btn(uiText('Todo curvas'), () => nodeSetAll(true)), btn(uiText('Todo esquinas'), () => nodeSetAll(false)),
+      btn(o.subs.every((sb) => sb.closed) ? uiText('Abrir trazo') : uiText('Cerrar trazo'), toggleClosed), btn(uiText('Terminar'), () => setTool('select'), 'Esc')));
     return out;
   }
   const mm = (v) => Math.round(v * 1000) / 1000;
+  function divisionRegion() {
+    const {x, y, w, h} = st.division;
+    const source = st.division.source === 'auto' && st.mask ? 'mask' : st.division.source;
+    if (source === 'manual') return {x, y, w, h, label: uiText('medidas manuales')};
+    if (source === 'selected' && !st.sel.size) return {error: uiText('Selecciona un objeto para usarlo como zona.')};
+    if (source === 'mask' && !st.mask) return {error: uiText('Marca la superficie o elige otra zona.')};
+    if (st.division.mode === 'lines' && source === 'mask' && st.mask.length === 4) {
+      const corners = st.mask;
+      if (!corners.every(([x, y], i) => {
+        const [bx, by] = corners[(i + 1) % 4], [cx, cy] = corners[(i + 2) % 4];
+        return (bx - x) * (cy - by) - (by - y) * (cx - bx) > 0;
+      })) return {error: uiText('Coloca las cuatro esquinas de la máscara en orden, sin cruzarlas.')};
+      const [tl, tr, br, bl] = corners;
+      const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      return {x: 0, y: 0, w: (dist(tl, tr) + dist(bl, br)) / 2, h: (dist(tl, bl) + dist(tr, br)) / 2,
+        corners, label: uiText('bordes de la superficie')};
+    }
+    return regionBounds(source);
+  }
   function regionBounds(which) {
     const list = selected();
-    if ((which === 'selected' || which === 'auto') && list.length) return {...selBounds(list), label: 'la selección'};
+    if ((which === 'selected' || which === 'auto') && list.length) return {...selBounds(list), label: uiText('la selección')};
     if ((which === 'mask' || which === 'auto') && st.mask) {
       const xs = st.mask.map((q) => q[0]), ys = st.mask.map((q) => q[1]);
-      return {x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), label: 'la superficie reconocida'};
+      return {x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), label: uiText('rectángulo que abarca la superficie')};
     }
-    return {x: 0, y: 0, w: BED.w, h: BED.h, label: 'todo el lienzo'};
+    return {x: 0, y: 0, w: BED.w, h: BED.h, label: uiText('todo el lienzo')};
   }
-  function lineObj(a, b, name, gid) {
-    const o = make('line', 0, 0, 1, 1, {name, group: gid});
-    setLine(o, a, b);
-    return o;
-  }
-  // Divide una zona en columnas × filas: o bien solo las líneas de corte (cortes compartidos, sin desperdicio),
-  // o bien piezas separadas por un hueco.
-  function divide() {
-    const d = st.division, src = regionBounds(d.source), m = Math.max(0, d.margin), gap = Math.max(0, d.gap);
+  // El borrador y los objetos definitivos comparten las mismas coordenadas en mm.
+  const canExtendDivision = (d) => d.mode === 'lines' && !d.border && d.margin === 0;
+
+  function divisionLayout(src) {
+    if (src.error) return {error: src.error};
+    const d = st.division, m = Math.max(0, d.margin), separate = d.mode === 'pieces';
+    const gap = separate ? Math.max(0, d.gap) : 0;
     const x0 = src.x + m, y0 = src.y + m, W = src.w - 2 * m, H = src.h - 2 * m;
     const cols = clamp(Math.round(d.cols), 1, 40), rows = clamp(Math.round(d.rows), 1, 40);
-    if (W < 2 || H < 2) { alert('El margen es demasiado grande para esa zona.'); return; }
-    const gid = uid(), items = [], r = Math.max(0, d.r);
-    if (d.mode === 'pieces') {
-      const cw = (W - gap * (cols - 1)) / cols, ch = (H - gap * (rows - 1)) / rows;
-      if (cw < 1 || ch < 1) { alert('El hueco entre piezas es demasiado grande.'); return; }
+    if (!W || !H || W < 0 || H < 0) return {error: uiText('La zona no tiene espacio para ese margen.')};
+    if (!separate && cols === 1 && rows === 1 && !d.border) return {error: uiText('Añade una fila o columna, o marca «Cortar el contorno».')};
+    if (separate && cols * rows > 400) return {error: uiText('Reduce las filas o columnas: el máximo es de 400 piezas.')};
+    if (separate && cols * rows > 1 && !gap) return {error: uiText('Pon un hueco entre piezas o usa «Cortes compartidos» para evitar repasar los bordes.')};
+    const cw = (W - gap * (cols - 1)) / cols, ch = (H - gap * (rows - 1)) / rows;
+    if (cw < 1 || ch < 1) return {error: uiText('Cada pieza debe medir al menos 1 mm por lado. Reduce el margen, el hueco o el número de piezas.')};
+    const mapPoint = src.corners ? ([x, y]) => lerp(lerp(src.corners[0], src.corners[1], x / src.w),
+      lerp(src.corners[3], src.corners[2], x / src.w), y / src.h) : (p) => p;
+    const outline = [[x0, y0], [x0 + W, y0], [x0 + W, y0 + H], [x0, y0 + H]].map(mapPoint);
+    const shapes = [];
+    const rect = (name, x, y, w, h) => ({name, x, y, w, h, type: 'rect', r: separate ? clamp(d.r, 0, Math.min(w, h) / 2) : 0});
+    const line = (name, a, b) => ({name, a: mapPoint(a), b: mapPoint(b), type: 'line'});
+    if (separate) {
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++)
-        items.push(make('rect', x0 + i * (cw + gap), y0 + j * (ch + gap), cw, ch, {name: `Pieza ${j * cols + i + 1}`, r: Math.min(r, cw / 2, ch / 2), group: gid}));
+        shapes.push(rect(uiText`Pieza ${j * cols + i + 1}`, x0 + i * (cw + gap), y0 + j * (ch + gap), cw, ch));
     } else {
-      const cw = W / cols, ch = H / rows;
-      for (let i = 1; i < cols; i++) for (const dx of gap ? [-gap / 2, gap / 2] : [0]) items.push(lineObj([x0 + i * cw + dx, y0], [x0 + i * cw + dx, y0 + H], `Corte vertical ${i}`, gid));
-      for (let j = 1; j < rows; j++) for (const dy of gap ? [-gap / 2, gap / 2] : [0]) items.push(lineObj([x0, y0 + j * ch + dy], [x0 + W, y0 + j * ch + dy], `Corte horizontal ${j}`, gid));
-      if (d.border) items.push(make('rect', x0, y0, W, H, {name: 'Contorno', r: Math.min(r, W / 2, H / 2), group: gid}));
+      for (let i = 1; i < cols; i++) {
+        const x = x0 + i * cw;
+        shapes.push(line(uiText`Corte vertical ${i}`, [x, y0], [x, y0 + H]));
+      }
+      for (let j = 1; j < rows; j++) {
+        const y = y0 + j * ch;
+        shapes.push(line(uiText`Corte horizontal ${j}`, [x0, y], [x0 + W, y]));
+      }
+      if (d.border) shapes.push(src.corners ? {type: 'path', name: uiText('Contorno'), pts: outline} : rect(uiText('Contorno'), x0, y0, W, H));
     }
-    if (!items.length) { alert('Con 1 × 1 y sin contorno no hay nada que crear.'); return; }
+    const extension = canExtendDivision(d) ? d.extension : 0;
+    const overhangs = [];
+    if (extension > 0) {
+      const inBed = ([x, y]) => x >= 0 && x <= BED.w && y >= 0 && y <= BED.h;
+      for (const line of shapes) {
+        const {a, b} = line;
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const scale = extension / Math.hypot(dx, dy);
+        line.a = [a[0] - dx * scale, a[1] - dy * scale];
+        line.b = [b[0] + dx * scale, b[1] + dy * scale];
+        if (!inBed(line.a) || !inBed(line.b)) {
+          return {error: uiText('La extensión se sale de la mesa. Reduce los milímetros o coloca la hoja más hacia el centro.')};
+        }
+        overhangs.push({pts: [line.a, a], closed: false}, {pts: [b, line.b], closed: false});
+      }
+    }
+    return {shapes, outline, overhangs, cw, ch, count: cols * rows};
+  }
+  function renderDivisionPreview(u) {
+    const layout = divisionLayout(divisionRegion());
+    if (layout.error) return;
+    const paths = layout.shapes.map((s) => {
+      if (s.type === 'line') return pathData([{pts: [s.a, s.b], closed: false}]);
+      if (s.type === 'path') return pathData([{pts: s.pts, closed: true}]);
+      return pathData(localSubs(s).map((sub) => ({...sub, pts: sub.pts.map(([x, y]) => [x + s.x, y + s.y])})));
+    });
+    layerUi.append(el('g', {class: 'ed-division-preview', 'pointer-events': 'none', 'aria-hidden': 'true'},
+      el('path', {d: pathData([{pts: layout.outline, closed: true}]), fill: 'none', stroke: '#b9d5e4', 'stroke-width': u, 'stroke-dasharray': `${4 * u} ${4 * u}`}),
+      el('path', {d: paths.join(''), fill: 'none', stroke: '#112737', 'stroke-width': 4 * u}),
+      el('path', {d: paths.join(''), fill: 'none', stroke: '#57e6f3', 'stroke-width': 1.6 * u}),
+      el('path', {d: pathData(layout.overhangs), fill: 'none', stroke: '#f4c20d', 'stroke-width': 2 * u})));
+  }
+  function divide() {
+    const layout = divisionLayout(divisionRegion());
+    if (layout.error) return;
+    const group = uid();
+    const items = layout.shapes.map((s) => {
+      const o = make(s.type, s.x ?? 0, s.y ?? 0, s.w ?? 1, s.h ?? 1, {name: s.name, r: s.r ?? 0, group, op: defaultOp('cut')});
+      if (s.type === 'line') setLine(o, s.a, s.b);
+      if (s.type === 'path') commitNodes(o, [{closed: true, nodes: s.pts.map((p) => ({p}))}]);
+      return o;
+    });
+    st.division.preview = false;
     mutate(() => { st.objs.push(...items); st.sel = new Set(items.map((o) => o.id)); });
   }
   // Escala la selección (o todo) para que ocupe la superficie con un margen, sin deformarla.
@@ -1509,7 +1604,7 @@
     if (!list.length) return;
     const region = regionBounds('mask'), b = selBounds(list), m = Math.max(0, margin);
     const k = Math.min((region.w - 2 * m) / b.w, (region.h - 2 * m) / b.h);
-    if (!(k > 0) || !Number.isFinite(k)) { alert('El margen es demasiado grande.'); return; }
+    if (!(k > 0) || !Number.isFinite(k)) { alert(uiText('El margen es demasiado grande.')); return; }
     const c0 = [b.x + b.w / 2, b.y + b.h / 2], c1 = [region.x + region.w / 2, region.y + region.h / 2];
     mutate(() => {
       for (const o of list) {
@@ -1526,58 +1621,96 @@
     box.addEventListener('change', () => onChange(box.checked));
     return h('label', {class: 'ed-check'}, box, h('span', {}, label));
   };
-  const block = (id, title, ...kids) => h('details', {class: 'ed-tools-block', open: st.openBlocks.has(id), ontoggle: (e) => { if (e.target.open) st.openBlocks.add(id); else st.openBlocks.delete(id); }}, h('summary', {}, title), ...kids);
+  const block = (id, title, ...kids) => h('details', {class: 'ed-tools-block', open: st.openBlocks.has(id), ontoggle: (e) => {
+    if (!e.target.isConnected) return;
+    if (e.target.open) st.openBlocks.add(id); else st.openBlocks.delete(id);
+    if (id === 'divide' && st.division.preview) renderUi();
+  }}, h('summary', {}, title), ...kids);
   function toolsPanel() {
-    const d = st.division, region = regionBounds(d.source), out = [];
-    const sourceSel = h('select', {'aria-label': 'Zona a dividir'});
-    for (const [value, label] of [['auto', 'Automática (selección › superficie › lienzo)'], ['selected', 'La selección'], ['mask', 'La superficie reconocida'], ['bed', 'Todo el lienzo']])
+    const d = st.division, region = divisionRegion(), out = [];
+    const refresh = () => { renderProps(); renderUi(); };
+    const summary = h('p', {class: 'ed-division-summary', role: 'status'});
+    const marginNote = h('p', {class: 'machine-note'}, uiText('Los cortes terminan en el margen. Para separar las piezas, usa margen 0 o corta el contorno.'));
+    const extensionNote = h('p', {class: 'machine-note'}, uiText('En amarillo se ve cuánto sobresale el corte por cada borde. Comprueba que esos extremos caigan sobre una zona libre del soporte.'));
+    const add = btn(uiText('Añadir cortes'), divide, uiText('Añadir los trazos al diseño'));
+    const updateSummary = () => {
+      const layout = divisionLayout(divisionRegion());
+      summary.textContent = layout.error ??
+        uiText`${layout.count} ${layout.count === 1 ? 'pieza' : 'piezas'} de ${fmt1(layout.cw)} × ${fmt1(layout.ch)} mm`;
+      summary.classList.toggle('ed-division-error', Boolean(layout.error));
+      add.disabled = Boolean(layout.error);
+      marginNote.hidden = d.mode !== 'lines' || d.border || d.margin === 0;
+      extensionField.hidden = !canExtendDivision(d);
+      extensionNote.hidden = !canExtendDivision(d) || !d.extension;
+    };
+    const sourceSel = h('select', {'aria-label': uiText('Zona a dividir')});
+    for (const [value, label] of [['auto', uiText('Automática (superficie › selección › lienzo)')], ['selected', uiText('La selección')], ['mask', uiText('La superficie reconocida')], ['manual', uiText('Medidas manuales')], ['bed', uiText('Todo el lienzo')]])
       sourceSel.append(h('option', {value, selected: d.source === value}, label));
-    sourceSel.addEventListener('change', () => { d.source = sourceSel.value; renderProps(); });
-    const modeSel = h('select', {'aria-label': 'Resultado'}, h('option', {value: 'lines', selected: d.mode === 'lines'}, 'Solo líneas de corte (sin desperdicio)'), h('option', {value: 'pieces', selected: d.mode === 'pieces'}, 'Piezas separadas por un hueco'));
-    modeSel.addEventListener('change', () => { d.mode = modeSel.value; renderProps(); });
-    const field = (label, key, opts) => numberField(label, d[key], (v) => { d[key] = v; renderProps(); }, opts);
-    out.push(block('divide', 'Dividir en piezas',
-      h('p', {class: 'machine-note'}, `Zona: ${fmt1(region.w)} × ${fmt1(region.h)} mm (${region.label}).`),
-      h('label', {class: 'ed-field'}, 'Zona', sourceSel),
-      h('div', {class: 'ed-row'}, field('Columnas', 'cols', {step: 1, min: 1, max: 40}), field('Filas', 'rows', {step: 1, min: 1, max: 40})),
-      h('div', {class: 'ed-row'}, field('Margen exterior (mm)', 'margin', {min: 0}), field(d.mode === 'lines' ? 'Hueco entre cortes (mm)' : 'Hueco entre piezas (mm)', 'gap', {min: 0})),
-      h('label', {class: 'ed-field'}, 'Resultado', modeSel),
-      ...(d.mode === 'lines' ? [checkRow('Cortar también el contorno', d.border, (v) => { d.border = v; })] : []),
-      field('Radio de esquina (mm)', 'r', {min: 0}),
-      h('div', {class: 'ed-btns ed-btns-tight'}, btn('Dividir', divide, 'Crear las piezas o líneas'))));
-    out.push(block('fit', 'Ajustar a la superficie',
-      h('p', {class: 'machine-note'}, 'Escala la selección (o todo el diseño) para llenar la superficie reconocida, o el lienzo si no hay máscara, sin deformarla.'),
-      numberField('Margen (mm)', d.fitMargin ?? 0, (v) => { d.fitMargin = Math.max(0, v); renderProps(); }, {min: 0}),
-      h('div', {class: 'ed-btns ed-btns-tight'}, btn('Ajustar', () => fitToRegion(d.fitMargin ?? 0), 'Escalar y centrar'))));
-    const guideAt = h('input', {type: 'number', step: 0.5, placeholder: 'mm', 'aria-label': 'Posición de la guía'});
-    out.push(block('rulers', 'Reglas y guías',
-      checkRow('Mostrar reglas (Ctrl+R)', st.rulers, (v) => { st.rulers = v; fit(); }),
-      h('p', {class: 'machine-note'}, 'Arrastra desde una regla para sacar una guía; arrástrala de vuelta a la regla para quitarla. Con el imán activo, todo se pega a las guías. Alt lo desactiva un momento.'),
-      h('div', {class: 'ed-row'}, h('label', {class: 'ed-field'}, 'Guía en (mm)', guideAt),
+    sourceSel.addEventListener('change', () => { d.source = sourceSel.value; refresh(); });
+    const modeSel = h('select', {'aria-label': uiText('Resultado')}, h('option', {value: 'lines', selected: d.mode === 'lines'}, uiText('Cortes compartidos')), h('option', {value: 'pieces', selected: d.mode === 'pieces'}, uiText('Piezas con su propio contorno')));
+    modeSel.addEventListener('change', () => { d.mode = modeSel.value; refresh(); });
+    const field = (label, key, opts) => {
+      const row = numberField(label, d[key], (v) => {
+        d[key] = opts.max ? clamp(Math.round(v), opts.min, opts.max) : Math.max(opts.min, v);
+        row.querySelector('input').value = d[key];
+        updateSummary();
+        renderUi();
+      }, opts);
+      return row;
+    };
+    const extensionField = field(uiText('Extender cada extremo (mm)'), 'extension', {min: 0, step: 0.5});
+    updateSummary();
+    out.push(block('divide', uiText('Dividir en piezas'),
+      h('label', {class: 'ed-field'}, uiText('Zona'), sourceSel),
+      ...(!region.error && d.source !== 'manual'
+        ? [h('p', {class: 'machine-note'}, uiText`Zona: ${fmt1(region.w)} × ${fmt1(region.h)} mm (${region.label}).`)]
+        : []),
+      ...(d.source === 'manual' ? [
+        h('div', {class: 'ed-row'}, field('X (mm)', 'x', {min: 0}), field(uiText('Y (mm)'), 'y', {min: 0})),
+        h('div', {class: 'ed-row'}, field(uiText('Ancho (mm)'), 'w', {min: 1}), field(uiText('Alto (mm)'), 'h', {min: 1})),
+      ] : []),
+      h('div', {class: 'ed-row'}, field(uiText('Columnas'), 'cols', {step: 1, min: 1, max: 40}), field(uiText('Filas'), 'rows', {step: 1, min: 1, max: 40})),
+      h('label', {class: 'ed-field'}, uiText('Resultado'), modeSel),
+      field(uiText('Margen exterior (mm)'), 'margin', {min: 0}),
+      ...(d.mode === 'lines' ? [checkRow(uiText('Cortar el contorno'), d.border, (v) => { d.border = v; refresh(); })]
+        : [field(uiText('Hueco entre piezas (mm)'), 'gap', {min: 0})]),
+      ...(d.mode === 'pieces' ? [field(uiText('Radio de esquina (mm)'), 'r', {min: 0})] : []),
+      extensionField, extensionNote, summary, marginNote,
+      checkRow(uiText('Mostrar vista previa'), d.preview, (v) => { d.preview = v; renderUi(); }),
+      h('div', {class: 'ed-btns ed-btns-tight'}, add)));
+    out.push(block('fit', uiText('Ajustar a la superficie'),
+      h('p', {class: 'machine-note'}, uiText('Escala la selección (o todo el diseño) para llenar la superficie reconocida, o el lienzo si no hay máscara, sin deformarla.')),
+      numberField(uiText('Margen (mm)'), d.fitMargin ?? 0, (v) => { d.fitMargin = Math.max(0, v); renderProps(); }, {min: 0}),
+      h('div', {class: 'ed-btns ed-btns-tight'}, btn(uiText('Ajustar'), () => fitToRegion(d.fitMargin ?? 0), uiText('Escalar y centrar')))));
+    const guideAt = h('input', {type: 'number', step: 0.5, placeholder: 'mm', 'aria-label': uiText('Posición de la guía')});
+    out.push(block('rulers', uiText('Reglas y guías'),
+      checkRow(uiText('Mostrar reglas (Ctrl+R)'), st.rulers, (v) => { st.rulers = v; fit(); }),
+      h('p', {class: 'machine-note'}, uiText('Arrastra desde una regla para sacar una guía; arrástrala de vuelta a la regla para quitarla. Con el imán activo, todo se pega a las guías. Alt lo desactiva un momento.')),
+      h('div', {class: 'ed-row'}, h('label', {class: 'ed-field'}, uiText('Guía en (mm)'), guideAt),
         h('div', {class: 'ed-btns ed-btns-tight'}, btn('Vertical', () => { const v = guideAt.valueAsNumber; if (Number.isFinite(v)) { st.guides.x.push(v); changed(); } }), btn('Horizontal', () => { const v = guideAt.valueAsNumber; if (Number.isFinite(v)) { st.guides.y.push(v); changed(); } }))),
-      h('div', {class: 'ed-btns ed-btns-tight'}, btn('Guías en los bordes de la superficie', () => {
+      h('div', {class: 'ed-btns ed-btns-tight'}, btn(uiText('Guías en los bordes de la superficie'), () => {
         const r = regionBounds('mask'); st.guides.x.push(mm(r.x), mm(r.x + r.w)); st.guides.y.push(mm(r.y), mm(r.y + r.h)); changed();
-      }), btn('Quitar todas las guías', () => { st.guides = {x: [], y: []}; changed(); }, 'Quitar todas', !st.guides.x.length && !st.guides.y.length))));
+      }), btn(uiText('Quitar todas las guías'), () => { st.guides = {x: [], y: []}; changed(); }, uiText('Quitar todas'), !st.guides.x.length && !st.guides.y.length))));
     return out;
   }
 
   function fontField(o) {
-    const select = h('select', {'aria-label': 'Fuente'});
-    const groups = window.fonts?.groups() ?? [{label: 'Incluida', fonts: [['Overpass', 'Overpass']]}];
+    const select = h('select', {'aria-label': uiText('Fuente')});
+    const groups = window.fonts?.groups() ?? [{label: uiText('Incluida'), fonts: [['Overpass', 'Overpass']]}];
     for (const g of groups) {
       const group = h('optgroup', {label: g.label});
       for (const [value, label] of g.fonts) group.append(h('option', {value, selected: (o.font || 'Overpass') === value}, label));
       select.append(group);
     }
-    if (![...select.options].some((x) => x.value === (o.font || 'Overpass'))) select.prepend(h('option', {value: o.font, selected: true}, `${o.font} (no disponible)`));
+    if (![...select.options].some((x) => x.value === (o.font || 'Overpass'))) select.prepend(h('option', {value: o.font, selected: true}, uiText`${o.font} (no disponible)`));
     select.addEventListener('change', async () => {
       await window.fonts?.ensure(select.value);
       mutate(() => { o.font = select.value; measureText(o); });
     });
-    return h('div', {class: 'ed-field'}, 'Fuente', select,
+    return h('div', {class: 'ed-field'}, uiText('Fuente'), select,
       h('div', {class: 'ed-btns ed-btns-tight'},
-        btn('Fuentes del sistema…', async () => { if (await window.fonts?.loadSystem()) renderProps(); }, 'Leer las fuentes instaladas en este equipo'),
-        btn('Subir fuente…', async () => { const f = await window.fonts?.pickFile(); if (f) mutate(() => { o.font = f; measureText(o); }); }, 'Subir un archivo .ttf, .otf o .woff')));
+        btn(uiText('Fuentes del sistema…'), async () => { if (await window.fonts?.loadSystem()) renderProps(); }, uiText('Leer las fuentes instaladas en este equipo')),
+        btn(uiText('Subir fuente…'), async () => { const f = await window.fonts?.pickFile(); if (f) mutate(() => { o.font = f; measureText(o); }); }, uiText('Subir un archivo .ttf, .otf o .woff'))));
   }
   window.addEventListener('fonts-changed', () => {
     for (const o of st.objs) if (o.type === 'text') measureText(o);
@@ -1590,14 +1723,14 @@
   const presets = () => { try { return JSON.parse(localStorage.getItem(PRESETS) ?? '[]'); } catch { return []; } };
   function presetRow(ops) {
     const mode = ops[0].op.mode, all = [...(window.BUILTIN_MATERIALS ?? []).filter((p) => p.mode === mode), ...presets().filter((p) => p.mode === mode)];
-    const select = h('select', {}, h('option', {value: ''}, all.length ? 'Material guardado…' : 'Sin materiales guardados'));
-    all.forEach((p, i) => select.append(h('option', {value: i, title: p.note ?? ''}, `${p.ref ? 'Referencia · ' : ''}${p.name} · ${p.power} % · ${p.speed} mm/s · ${p.passes}×`)));
+    const select = h('select', {}, h('option', {value: ''}, all.length ? uiText('Material guardado…') : uiText('Sin materiales guardados')));
+    all.forEach((p, i) => select.append(h('option', {value: i, title: p.note ?? ''}, uiText`${p.ref ? uiText('Referencia · ') : ''}${p.name} · ${p.power} % · ${p.speed} mm/s · ${p.passes}×`)));
     select.addEventListener('change', () => {
       const p = all[Number(select.value)];
       if (p) mutate(() => ops.forEach((o) => { Object.assign(o.op, {power: p.power, speed: p.speed, passes: p.passes}); }));
     });
-    const save = btn('Guardar ajustes como material', () => {
-      const name = prompt('Nombre del material (por ejemplo, «Madera 3 mm»)');
+    const save = btn(uiText('Guardar ajustes como material'), () => {
+      const name = prompt(uiText('Nombre del material (por ejemplo, «Madera 3 mm»)'));
       if (!name || !name.trim()) return;
       const {power, speed, passes} = ops[0].op;
       const next = presets().filter((p) => !(p.name === name.trim() && p.mode === mode));
@@ -1617,15 +1750,15 @@
         const ids = expandGroups([o.id]);
         if (e.shiftKey) for (const id of ids) st.sel.has(id) ? st.sel.delete(id) : st.sel.add(id); else st.sel = ids;
         st.tool = 'select'; renderToolbox(); changed(false);
-      }}, o.name + (o.group ? ' · grupo' : ''));
-      name.title = 'Doble clic para renombrar';
-      name.addEventListener('dblclick', () => { const n = prompt('Nombre del objeto', o.name); if (n?.trim()) mutate(() => { o.name = n.trim().slice(0, 40); }); });
-      const eye = h('button', {type: 'button', class: 'text-button', 'aria-pressed': String(!o.hidden), 'aria-label': `${o.hidden ? 'Mostrar' : 'Ocultar'} ${o.name}`, onclick: () => mutate(() => { o.hidden = !o.hidden; st.sel.delete(o.id); })}, o.hidden ? 'Oculto' : 'Visible');
-      const lock = h('button', {type: 'button', class: 'text-button', 'aria-pressed': String(o.locked), 'aria-label': `${o.locked ? 'Desbloquear' : 'Bloquear'} ${o.name}`, onclick: () => mutate(() => { o.locked = !o.locked; st.sel.delete(o.id); })}, o.locked ? 'Bloqueado' : 'Libre');
+      }}, o.name + (o.group ? uiText(' · grupo') : ''));
+      name.title = uiText('Doble clic para renombrar');
+      name.addEventListener('dblclick', () => { const n = prompt(uiText('Nombre del objeto'), o.name); if (n?.trim()) mutate(() => { o.name = n.trim().slice(0, 40); }); });
+      const eye = h('button', {type: 'button', class: 'text-button', 'aria-pressed': String(!o.hidden), 'aria-label': `${o.hidden ? uiText('Mostrar') : uiText('Ocultar')} ${o.name}`, onclick: () => mutate(() => { o.hidden = !o.hidden; st.sel.delete(o.id); })}, o.hidden ? uiText('Oculto') : 'Visible');
+      const lock = h('button', {type: 'button', class: 'text-button', 'aria-pressed': String(o.locked), 'aria-label': `${o.locked ? uiText('Desbloquear') : uiText('Bloquear')} ${o.name}`, onclick: () => mutate(() => { o.locked = !o.locked; st.sel.delete(o.id); })}, o.locked ? uiText('Bloqueado') : uiText('Libre'));
       row.append(name, eye, lock);
       return row;
     }));
-    if (!st.objs.length) layersList.append(h('li', {class: 'ed-empty'}, 'Aún no hay objetos. Dibuja con las herramientas o importa un archivo.'));
+    if (!st.objs.length) layersList.append(h('li', {class: 'ed-empty'}, uiText('Aún no hay objetos. Dibuja con las herramientas o importa un archivo.')));
   }
 
   // ---------------------------------------------------------------- teclado
@@ -1672,7 +1805,7 @@
     e.preventDefault();
     if (files.length) {
       for (const f of files) {
-        const named = f.name && f.name !== 'image.png' ? f : new File([f], `Imagen pegada.${f.type.split('/')[1] || 'png'}`, {type: f.type});
+        const named = f.name && f.name !== 'image.png' ? f : new File([f], uiText`Imagen pegada.${f.type.split('/')[1] || 'png'}`, {type: f.type});
         await importFile(named);
       }
     } else paste();
@@ -1715,7 +1848,7 @@
       if (o.type === 'text') return `${group}<text font-size="${o.size}" font-family="${fam(o)}"${o.bold ? ' font-weight="700"' : ''}>${textSpans(o)}</text></g>`;
       return `${group}${imageMarkup(o)}</g>`;
     }).join('');
-    const dpi = clamp(Number(prompt('Resolución (50–1000 ppp)', '300')) || 300, 50, 1000), ppm = Math.min(dpi / 25.4, 4000 / BED.w);
+    const dpi = clamp(Number(prompt(uiText('Resolución (50–1000 ppp)'), '300')) || 300, 50, 1000), ppm = Math.min(dpi / 25.4, 4000 / BED.w);
     const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${BED.w * ppm}" height="${BED.h * ppm}" viewBox="0 0 ${BED.w} ${BED.h}"><rect width="${BED.w}" height="${BED.h}" fill="#fff"/>${body}</svg>`;
     const img = new Image();
     img.onload = () => {
@@ -1723,7 +1856,7 @@
       canvas.getContext('2d').drawImage(img, 0, 0);
       canvas.toBlob((blob) => download(`${safeName()}.${type === 'jpeg' ? 'jpg' : 'png'}`, blob.type, blob), `image/${type}`, 0.92);
     };
-    img.onerror = () => alert('No pude generar la imagen.');
+    img.onerror = () => alert(uiText('No pude generar la imagen.'));
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
   }
   $('#ed-export-svg').addEventListener('click', exportSvg);
@@ -1731,6 +1864,25 @@
   $('#ed-export-jpg').addEventListener('click', () => exportImage('jpeg'));
   $('#ed-undo').addEventListener('click', undo);
   $('#ed-redo').addEventListener('click', redo);
+
+  const projectActions = $('#ed-project-actions');
+  const projectSummary = projectActions.querySelector('summary');
+  function closeProjectActions(restoreFocus = false) {
+    projectActions.open = false;
+    if (restoreFocus) projectSummary.focus();
+  }
+  projectActions.addEventListener('click', (e) => {
+    if (e.target.closest('button')) closeProjectActions(projectActions.contains(document.activeElement));
+  });
+  projectActions.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !projectActions.open) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeProjectActions(true);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (projectActions.open && !projectActions.contains(e.target)) closeProjectActions();
+  });
 
   // ---------------------------------------------------------------- API pública
   window.editor = {
@@ -1741,7 +1893,7 @@
       st.mask = Array.isArray(doc?.mask) && doc.mask.length >= 3 ? doc.mask : null;
       st.goal = doc?.goal ?? null; st.tone = doc?.tone ?? null; st.defaults = doc?.defaults ?? null; st.mix = 0;
       st.guides = {x: (doc?.guides?.x ?? []).filter(Number.isFinite), y: (doc?.guides?.y ?? []).filter(Number.isFinite)};
-      st.measure = null; st.nodeSel = null;
+      st.measure = null; st.nodeSel = null; st.division.preview = false;
       $('#ed-mix').value = 0;
       st.sel = new Set(); st.undo = []; st.redo = []; st.tool = 'select'; st.pen = null; st.crop = null;
       fit();
@@ -1762,6 +1914,11 @@
   };
   renderToolbox();
   changed(false);
-  window.addEventListener('resize', renderUi);
-  window.addEventListener('section', () => { if (window.currentPage === 'editor') { render(); syncBackground(); } });
+  new ResizeObserver(([entry]) => {
+    if (entry.contentRect.width && entry.contentRect.height) renderUi();
+  }).observe(svg);
+  window.addEventListener('section', () => {
+    closeProjectActions();
+    if (window.currentPage === 'editor') { render(); syncBackground(); }
+  });
 }

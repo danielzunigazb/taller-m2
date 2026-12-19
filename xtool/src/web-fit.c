@@ -15,38 +15,55 @@ static int reject(char err[XT_ERRLEN], const char *text) {
     return -1;
 }
 
-int web_color_fit(const uint8_t *photo, size_t photo_size, const uint8_t *ref, size_t ref_size,
-                  const uint8_t *image, size_t image_size, AlignFit *fit, bool *used_reference, char err[XT_ERRLEN]) {
-    uint8_t *pixels = NULL, *table = NULL, *new_rgba = NULL, *ref_rgba = NULL;
-    int rc = -1, iw = 0, ih = 0, rw = 0, rh = 0;
+static uint8_t *find_surface(const uint8_t *photo, size_t photo_size, AlignMaterial *material, char err[XT_ERRLEN]) {
+    uint8_t *pixels = NULL, *table = NULL;
+    bool found = false;
     tjhandle decoder = tj3Init(TJINIT_DECOMPRESS);
-    if (!decoder || tj3DecompressHeader(decoder, photo, photo_size)) { rc = reject(err, "No pude leer la foto de la mesa."); goto done; }
+    if (!decoder || tj3DecompressHeader(decoder, photo, photo_size)) {
+        reject(err, "No pude leer la foto de la mesa.");
+        goto done;
+    }
     int width = tj3Get(decoder, TJPARAM_JPEGWIDTH), height = tj3Get(decoder, TJPARAM_JPEGHEIGHT);
-    if (width <= 0 || height <= 0 || width > 8192 || height > 8192) { rc = reject(err, "La foto de la mesa no es válida."); goto done; }
+    if (width <= 0 || height <= 0 || width > 8192 || height > 8192) {
+        reject(err, "La foto de la mesa no es válida.");
+        goto done;
+    }
     pixels = malloc((size_t)width * height * 4);
     table = malloc((size_t)FIT_W * FIT_H * 4);
     if (!pixels || !table || tj3Decompress8(decoder, photo, photo_size, pixels, 0, TJPF_RGBA)) {
-        rc = reject(err, "No pude preparar la foto de la mesa.");
+        reject(err, "No pude preparar la foto de la mesa.");
         goto done;
     }
     CamModel model;
     cam_default_model(&model);
     cam_rectify(&model, pixels, width, height, table, FIT_W, FIT_H, FIT_SCALE);
-    Material found = {0};
-    char ignored[128];
-    AlignMaterial material = {0};
-    // La detección de cam.c a veces falla con el margen de 4 mm, o se queda con una mancha de luz en vez de la hoja.
-    // Se prueba con y sin margen y se pasa la caja al buscador de la pieza, que decide por el borde nítido en los
-    // cuatro lados: si la caja era buena la mantiene y si no, la sustituye por la hoja que sí tiene borde.
-    AlignMaterial hint = {0};
-    for (double margin = 4.0; margin >= 0 && !hint.found; margin -= 4.0)
-        if (cam_detect_material(&model, photo, photo_size, margin, &found, ignored, sizeof ignored) == 0 && found.found)
-            hint = (AlignMaterial){true, found.cx, found.cy, found.w, found.h, found.angle};
-    if (align_find_piece(table, FIT_W, FIT_H, FIT_SCALE, hint.found ? &hint : NULL, &material) != 0) material = (AlignMaterial){0};
-    if (!material.found) {
-        rc = reject(err, "No distingo la pieza sobre la mesa. Toma otra foto con la pieza a la vista y bien iluminada.");
-        goto done;
+    // Comprueba el contraste de los cuatro lados en la misma vista que revisa el operador.
+    found = align_find_piece(table, FIT_W, FIT_H, FIT_SCALE, NULL, material) == 0;
+    if (!found) reject(err, "No distingo los bordes de la pieza. Toma otra foto con buena luz o marca las esquinas.");
+done:
+    if (decoder) tj3Destroy(decoder);
+    free(pixels);
+    if (!found) {
+        free(table);
+        return NULL;
     }
+    return table;
+}
+
+int web_find_surface(const uint8_t *photo, size_t photo_size, AlignMaterial *material, char err[XT_ERRLEN]) {
+    uint8_t *table = find_surface(photo, photo_size, material, err);
+    if (!table) return -1;
+    free(table);
+    return 0;
+}
+
+int web_color_fit(const uint8_t *photo, size_t photo_size, const uint8_t *ref, size_t ref_size,
+                  const uint8_t *image, size_t image_size, AlignFit *fit, bool *used_reference, char err[XT_ERRLEN]) {
+    AlignMaterial material;
+    uint8_t *table = find_surface(photo, photo_size, &material, err);
+    if (!table) return -1;
+    uint8_t *new_rgba = NULL, *ref_rgba = NULL;
+    int rc = -1, iw = 0, ih = 0, rw = 0, rh = 0;
     new_rgba = job_image_rgba(image, image_size, &iw, &ih);
     if (!new_rgba) { rc = reject(err, "La imagen nueva no es un PNG/JPG legible."); goto done; }
     *used_reference = ref_size > 0;
@@ -75,7 +92,6 @@ int web_color_fit(const uint8_t *photo, size_t photo_size, const uint8_t *ref, s
         rc = align_rectangle(table, FIT_W, FIT_H, FIT_SCALE, &material, new_rgba, iw, ih, fit, err, XT_ERRLEN);
     }
 done:
-    if (decoder) tj3Destroy(decoder);
-    free(pixels); free(table); free(new_rgba); free(ref_rgba);
+    free(table); free(new_rgba); free(ref_rgba);
     return rc;
 }

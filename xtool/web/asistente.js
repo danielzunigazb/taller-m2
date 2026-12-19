@@ -1,13 +1,13 @@
 'use strict';
 {
-  const STEPS = ['Foto', 'Superficie', 'Objetivo', 'Material', 'Listo'];
+  const STEPS = [uiText('Foto'), uiText('Superficie'), uiText('Objetivo'), 'Material', uiText('Listo')];
   const body = $('#wz-body'), svg = $('#wz-svg'), photo = $('#wz-photo'), note = $('#wz-note');
   const next = $('#wz-next'), back = $('#wz-back');
   const GOALS = {
-    engrave: {label: 'Grabar', text: 'Marca dibujos, texto o imágenes sin atravesar la pieza.', modes: ['engrave']},
-    cut: {label: 'Cortar', text: 'Atraviesa la pieza siguiendo contornos.', modes: ['cut']},
-    both: {label: 'Grabar y cortar', text: 'Graba primero y corta el contorno al final.', modes: ['engrave', 'cut']},
-    color: {label: 'Imprimir a color', text: 'Imprime una imagen con el módulo de tinta.', modes: []},
+    engrave: {label: uiText('Grabar'), text: uiText('Marca dibujos, texto o imágenes sin atravesar la pieza.'), modes: ['engrave']},
+    cut: {label: uiText('Cortar'), text: uiText('Atraviesa la pieza siguiendo contornos.'), modes: ['cut']},
+    both: {label: uiText('Grabar y cortar'), text: uiText('Graba primero y corta el contorno al final.'), modes: ['engrave', 'cut']},
+    color: {label: uiText('Imprimir a color'), text: uiText('Imprime una imagen con el módulo de tinta.'), modes: []},
   };
   const mk = (tag, attrs = {}, ...kids) => {
     const node = document.createElement(tag);
@@ -21,14 +21,14 @@
     node.append(...kids);
     return node;
   };
-  const fresh = () => ({step: 0, data: null, mask: null, found: null, tone: null, toneLabel: '', head: undefined, goal: null, material: null, busy: false, error: ''});
+  const fresh = () => ({step: 0, data: null, capture: '', mask: null, found: null, tone: null, toneLabel: '', head: undefined, goal: null, material: null, busy: false, error: ''});
   let wz = fresh();
 
   // ---------------------------------------------------------------- foto
   function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
   async function takePhoto() {
     const button = $('#design-photo-button');
-    if (button.disabled) { wz.error = 'La cámara está ocupada. Cierra el vídeo o termina el trabajo activo.'; return; }
+    if (button.disabled) { wz.error = uiText('La cámara está ocupada. Cierra el vídeo o termina el trabajo activo.'); return; }
     const before = $('#design-photo').getAttribute('src');
     wz.busy = true; wz.error = ''; render();
     button.click();
@@ -41,14 +41,16 @@
     const img = $('#design-photo'), src = img.getAttribute('src');
     if (!src || src === before || img.hidden) {
       wz.busy = false;
-      wz.error = $('#design-notice').textContent || 'No pude tomar la foto. Comprueba el USB y la tapa.';
+      wz.error = $('#design-notice').textContent || uiText('No pude tomar la foto. Comprueba el USB y la tapa.');
       render();
       return;
     }
+    const capture = img.dataset.capture;
     await img.decode().catch(() => {});
     const canvas = mk('canvas', {width: 864, height: 678});
     canvas.getContext('2d').drawImage(img, 0, 0, 864, 678);
     wz.data = canvas.toDataURL('image/jpeg', 0.85);
+    wz.capture = capture ?? '';
     wz.mask = null; wz.found = null; wz.tone = null;
     wz.busy = false;
     render();
@@ -63,20 +65,21 @@
   async function detect() {
     wz.busy = true; wz.error = ''; render();
     try {
-      const response = await fetch('/api/surface', {method: 'POST', headers: {'X-Mesa': 'foto'}});
-      if (!response.ok) throw new Error(await response.text());
+      const response = await fetch('/api/surface', {method: 'POST', headers: {'X-Mesa': 'foto', 'X-Mesa-Captura': wz.capture}});
+      if (!response.ok) throw new Error(uiText(await response.text()));
       const result = await response.json();
       if (result.found) {
         wz.found = result;
         wz.mask = rectCorners(result).map(([x, y]) => [Math.min(432, Math.max(0, x)), Math.min(339, Math.max(0, y))]);
       } else {
         wz.found = null;
-        wz.mask = defaultMask();
-        wz.error = `${result.reason || 'No distingo la pieza.'} Ajusta la máscara a mano.`;
+        wz.mask ??= defaultMask();
+        wz.error = uiText`${uiText(result.reason) || uiText('No distingo la pieza.')} Ajusta la máscara a mano.`;
       }
     } catch (error) {
-      wz.mask = defaultMask();
-      wz.error = `${error.message || 'No pude analizar la superficie.'} Ajusta la máscara a mano.`;
+      wz.found = null;
+      wz.mask ??= defaultMask();
+      wz.error = uiText`${error.message || uiText('No pude analizar la superficie.')} Ajusta la máscara a mano.`;
     }
     wz.busy = false;
     measureTone();
@@ -109,7 +112,7 @@
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255, warm = r - b;
     wz.tone = `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
     wz.lum = lum; wz.warm = warm;
-    wz.toneLabel = lum > 0.72 ? 'clara' : lum < 0.3 ? 'oscura' : warm > 28 ? 'cálida, de tipo madera o cartón' : 'media';
+    wz.toneLabel = lum > 0.72 ? 'clara' : lum < 0.3 ? 'oscura' : warm > 28 ? uiText('cálida, de tipo madera o cartón') : 'media';
   }
 
   function drawMask() {
@@ -160,14 +163,14 @@
   function recommend() {
     const f = surfaceFacts(), reasons = [];
     let goal = null;
-    if (printer()) { goal = 'color'; reasons.push('Hay instalado el módulo de color: lo habitual es imprimir.'); }
+    if (printer()) { goal = 'color'; reasons.push(uiText('Hay instalado el módulo de color: lo habitual es imprimir.')); }
     else if (laser()) {
-      if (wz.toneLabel === 'clara') { goal = 'cut'; reasons.push('Tono claro (papel o cartulina): corta con poca energía; el grabado se verá poco.'); }
-      else if (wz.toneLabel === 'oscura') { goal = 'engrave'; reasons.push('Superficie oscura: el grabado con láser azul puede tener poco contraste. Prueba antes.'); }
-      else { goal = 'both'; reasons.push('Tono cálido o medio: admite grabar y cortar el contorno.'); }
-      if (f && f.w <= 110 && f.h <= 110) { goal = goal === 'cut' ? 'cut' : 'both'; reasons.push('Pieza pequeña: encaja con llaveros, etiquetas o posavasos (plantillas en Inicio).'); }
-    } else reasons.push('No pude confirmar el cabezal instalado; elige según lo que tengas puesto.');
-    if (f && f.w >= 180 && f.h >= 120) reasons.push('Superficie grande: sirve para varias piezas. «Dividir hoja» en Inicio corta una cuadrícula.');
+      if (wz.toneLabel === 'clara') { goal = 'cut'; reasons.push(uiText('Tono claro (papel o cartulina): corta con poca energía; el grabado se verá poco.')); }
+      else if (wz.toneLabel === 'oscura') { goal = 'engrave'; reasons.push(uiText('Superficie oscura: el grabado con láser azul puede tener poco contraste. Prueba antes.')); }
+      else { goal = 'both'; reasons.push(uiText('Tono cálido o medio: admite grabar y cortar el contorno.')); }
+      if (f && f.w <= 110 && f.h <= 110) { goal = goal === 'cut' ? 'cut' : 'both'; reasons.push(uiText('Pieza pequeña: encaja con llaveros, etiquetas o posavasos (plantillas en Inicio).')); }
+    } else reasons.push(uiText('No pude confirmar el cabezal instalado; elige según lo que tengas puesto.'));
+    if (f && f.w >= 180 && f.h >= 120) reasons.push(uiText('Superficie grande: sirve para varias piezas. «Dividir hoja» en Inicio corta una cuadrícula.'));
     return {goal, reasons};
   }
   function materials() {
@@ -180,7 +183,7 @@
     }
     return [...byName.values()];
   }
-  const suggestedMaterial = () => wz.toneLabel === 'clara' ? 'Papel (hoja suelta)' : wz.toneLabel?.startsWith('cálida') ? 'Madera 3 mm' : null;
+  const suggestedMaterial = () => wz.toneLabel === 'clara' ? uiText('Papel (hoja suelta)') : wz.toneLabel?.startsWith('cálida') ? uiText('Madera 3 mm') : null;
 
   // ---------------------------------------------------------------- pasos
   function card(title, text, pressed, onclick, {tag, disabled} = {}) {
@@ -191,63 +194,63 @@
 
   function render() {
     $('#wz-steps').replaceChildren(...STEPS.map((label, i) => mk('li', {class: i < wz.step ? 'done' : '', 'aria-current': i === wz.step ? 'step' : null}, `${i + 1}. ${label}`)));
-    const titles = ['1. Foto de la mesa', '2. Superficie reconocida', '3. ¿Qué vas a hacer?', '4. Material y ajustes', '5. Todo listo'];
+    const titles = [uiText('1. Foto de la mesa'), uiText('2. Superficie reconocida'), uiText('3. ¿Qué vas a hacer?'), uiText('4. Material y ajustes'), uiText('5. Todo listo')];
     $('#wz-title').textContent = titles[wz.step];
     photo.hidden = !wz.data; if (wz.data && photo.getAttribute('src') !== wz.data) photo.src = wz.data;
     $('#wz-empty').hidden = Boolean(wz.data);
     svg.toggleAttribute('hidden', !wz.data || wz.step === 0);
     drawMask();
-    note.textContent = wz.step === 1 && wz.mask ? 'Arrastra las esquinas amarillas hasta que la máscara cubra exactamente tu pieza.' : '';
+    note.textContent = wz.step === 1 && wz.mask ? uiText('Arrastra las esquinas amarillas hasta que la máscara cubra exactamente tu pieza.') : '';
     const kids = [];
     if (wz.error) kids.push(mk('p', {class: 'notice', 'data-tone': 'error', role: 'alert'}, wz.error));
-    let valid = false, label = 'Siguiente';
+    let valid = false, label = uiText('Siguiente');
 
     if (wz.step === 0) {
-      $('#wz-desc').textContent = 'Coloca la pieza, cierra la tapa y toma una foto cenital.';
-      kids.push(mk('button', {type: 'button', class: 'secondary', disabled: wz.busy, onclick: takePhoto}, wz.busy ? 'Tomando la foto…' : wz.data ? 'Tomar otra foto' : 'Tomar foto de la mesa'));
-      kids.push(mk('p', {class: 'machine-note'}, 'Se enciende la luz de la mesa un momento. No se mueve nada.'));
+      $('#wz-desc').textContent = uiText('Coloca la pieza, cierra la tapa y toma una foto cenital.');
+      kids.push(mk('button', {type: 'button', class: 'secondary', disabled: wz.busy, onclick: takePhoto}, wz.busy ? uiText('Tomando la foto…') : wz.data ? uiText('Tomar otra foto') : uiText('Tomar foto de la mesa')));
+      kids.push(mk('p', {class: 'machine-note'}, uiText('Se enciende la luz de la mesa un momento. No se mueve nada.')));
       valid = Boolean(wz.data) && !wz.busy;
     } else if (wz.step === 1) {
-      $('#wz-desc').textContent = 'Propongo una máscara; tú la corriges. Lo que queda fuera se atenúa.';
-      kids.push(mk('button', {type: 'button', class: 'secondary', disabled: wz.busy, onclick: detect}, wz.busy ? 'Analizando…' : wz.mask ? 'Reconocer de nuevo' : 'Reconocer superficie'));
-      kids.push(mk('button', {type: 'button', class: 'text-button', onclick: () => { wz.mask = defaultMask(); measureTone(); render(); }}, 'Marcar yo las esquinas'));
+      $('#wz-desc').textContent = uiText('Propongo una máscara; tú la corriges. Lo que queda fuera se atenúa.');
+      kids.push(mk('button', {type: 'button', class: 'secondary', disabled: wz.busy, onclick: detect}, wz.busy ? uiText('Analizando…') : wz.mask ? uiText('Reconocer de nuevo') : uiText('Reconocer superficie')));
+      kids.push(mk('button', {type: 'button', class: 'text-button', onclick: () => { wz.mask = defaultMask(); measureTone(); render(); }}, uiText('Marcar yo las esquinas')));
       const f = surfaceFacts();
-      if (f) kids.push(mk('p', {}, `Máscara de ${Math.round(f.w)} × ${Math.round(f.h)} mm.`));
-      if (wz.tone) kids.push(mk('p', {class: 'machine-note'}, mk('span', {class: 'wz-swatch', style: `background:${wz.tone}`}), `Tono ${wz.toneLabel}. Solo describo el color; no puedo saber de qué material es.`));
-      label = 'La máscara es correcta';
+      if (f) kids.push(mk('p', {}, uiText`Máscara de ${Math.round(f.w)} × ${Math.round(f.h)} mm.`));
+      if (wz.tone) kids.push(mk('p', {class: 'machine-note'}, mk('span', {class: 'wz-swatch', style: `background:${wz.tone}`}), uiText`Tono ${wz.toneLabel}. Solo describo el color; no puedo saber de qué material es.`));
+      label = uiText('La máscara es correcta');
       valid = Boolean(wz.mask) && !wz.busy;
     } else if (wz.step === 2) {
-      $('#wz-desc').textContent = 'Según lo que veo y lo que tienes puesto, esto te recomiendo.';
+      $('#wz-desc').textContent = uiText('Según lo que veo y lo que tienes puesto, esto te recomiendo.');
       if (wz.head === undefined) { readHead(); wz.head = null; }
       const rec = recommend();
       kids.push(mk('ul', {class: 'wz-reco'}, ...rec.reasons.map((t) => mk('li', {}, t))));
       kids.push(mk('div', {class: 'wz-cards'}, ...Object.entries(GOALS).map(([id, g]) => {
         const off = id === 'color' ? !printer() && wz.head !== null : id !== 'color' && printer();
-        const why = id === 'color' ? 'Ahora no veo el módulo de color; cámbialo para imprimir.' : 'Ahora veo el módulo de color, no el láser.';
-        return card(g.label, off ? why : g.text, wz.goal === id, () => { wz.goal = id; wz.material = null; render(); }, {tag: rec.goal === id ? 'Recomendado' : '', disabled: off});
+        const why = id === 'color' ? uiText('Ahora no veo el módulo de color; cámbialo para imprimir.') : uiText('Ahora veo el módulo de color, no el láser.');
+        return card(g.label, off ? why : g.text, wz.goal === id, () => { wz.goal = id; wz.material = null; render(); }, {tag: rec.goal === id ? uiText('Recomendado') : '', disabled: off});
       })));
       valid = Boolean(wz.goal);
     } else if (wz.step === 3) {
       const mats = materials();
-      $('#wz-desc').textContent = wz.goal === 'color' ? 'El color usa los parámetros calibrados del módulo.' : 'Elige un material para precargar potencia, rapidez y pasadas. Siempre se ajustan después.';
-      if (wz.goal === 'color') kids.push(mk('p', {class: 'machine-note'}, 'No hay ajustes que elegir aquí. Revisarás el cartucho y la tapa antes de preparar.'));
+      $('#wz-desc').textContent = wz.goal === 'color' ? uiText('El color usa los parámetros calibrados del módulo.') : uiText('Elige un material para precargar potencia, rapidez y pasadas. Siempre se ajustan después.');
+      if (wz.goal === 'color') kids.push(mk('p', {class: 'machine-note'}, uiText('No hay ajustes que elegir aquí. Revisarás el cartucho y la tapa antes de preparar.')));
       else {
         const sug = suggestedMaterial();
         kids.push(mk('div', {class: 'wz-cards'},
-          ...mats.map((m) => card(m.name, `${Object.entries(m.entries).map(([mode, v]) => `${mode === 'cut' ? 'Corte' : 'Grabado'} ${v.power} % · ${v.speed} mm/s · ${v.passes}×`).join(' | ')}${m.ref ? ' — probado en esta M2' : ''}${m.note ? `. ${m.note}` : ''}`, wz.material?.name === m.name, () => { wz.material = m; render(); }, {tag: sug === m.name ? 'Sugerido por el tono' : ''})),
-          card('Los ajustaré a mano', 'Empiezas con valores prudentes y los cambias en el editor.', wz.material === false, () => { wz.material = false; render(); })));
-        kids.push(mk('p', {class: 'machine-note'}, 'Son referencias, no garantías: prueba siempre en un sobrante antes de cortar la pieza.'));
+          ...mats.map((m) => card(m.name, `${Object.entries(m.entries).map(([mode, v]) => uiText`${mode === 'cut' ? uiText('Corte') : uiText('Grabado')} ${v.power} % · ${v.speed} mm/s · ${v.passes}×`).join(' | ')}${m.ref ? uiText(' — probado en esta M2') : ''}${m.note ? `. ${m.note}` : ''}`, wz.material?.name === m.name, () => { wz.material = m; render(); }, {tag: sug === m.name ? uiText('Sugerido por el tono') : ''})),
+          card(uiText('Los ajustaré a mano'), uiText('Empiezas con valores prudentes y los cambias en el editor.'), wz.material === false, () => { wz.material = false; render(); })));
+        kids.push(mk('p', {class: 'machine-note'}, uiText('Son referencias, no garantías: prueba siempre en un sobrante antes de cortar la pieza.')));
       }
       valid = wz.goal === 'color' || wz.material !== null;
     } else {
-      $('#wz-desc').textContent = 'Abro el editor con tu foto, la máscara y estos ajustes.';
+      $('#wz-desc').textContent = uiText('Abro el editor con tu foto, la máscara y estos ajustes.');
       const g = GOALS[wz.goal];
       kids.push(mk('ul', {class: 'wz-reco'},
-        mk('li', {}, `Objetivo: ${g.label}.`),
-        mk('li', {}, wz.material ? `Material: ${wz.material.name}.` : wz.goal === 'color' ? 'Color calibrado del módulo.' : 'Ajustes manuales.'),
-        mk('li', {}, `Superficie de ${Math.round(surfaceFacts().w)} × ${Math.round(surfaceFacts().h)} mm.`),
-        mk('li', {}, 'En el editor, el control «Cámara · Resultado» mezcla la foto con la simulación.')));
-      label = 'Abrir el editor';
+        mk('li', {}, uiText`Objetivo: ${g.label}.`),
+        mk('li', {}, wz.material ? `Material: ${wz.material.name}.` : wz.goal === 'color' ? uiText('Color calibrado del módulo.') : uiText('Ajustes manuales.')),
+        mk('li', {}, uiText`Superficie de ${Math.round(surfaceFacts().w)} × ${Math.round(surfaceFacts().h)} mm.`),
+        mk('li', {}, uiText('En el editor, el control «Cámara · Resultado» mezcla la foto con la simulación.'))));
+      label = uiText('Abrir el editor');
       valid = true;
     }
     body.replaceChildren(...kids);

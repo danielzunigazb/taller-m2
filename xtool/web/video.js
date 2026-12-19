@@ -2,7 +2,7 @@
 {
   const headerSize = 5;
   const maximumFrame = 1024 * 1024;
-  const cameraNames = {far: 'mesa', near: 'cabezal', side: 'lateral'};
+  const cameraNames = {far: uiText('mesa'), near: uiText('cabezal'), side: uiText('lateral')};
 
   // Un visor de vídeo en vivo ligado a un <canvas>. El servidor solo admite una sesión a la vez.
   function createLive({canvas, camera, rectify = () => false, message, onState = () => {}, onFrame = () => {}}) {
@@ -22,11 +22,11 @@
         const now = performance.now();
         if (current.frames === 0 && !current.started) {
           current.started = now;
-          message('Vídeo en vivo.');
+          message(uiText('Vídeo en vivo.'));
         }
         ++current.frames;
         if (now - current.started >= 1000) {
-          message(`Vídeo en vivo · ${Math.round(current.frames * 1000 / (now - current.started))} fps`);
+          message(uiText`Vídeo en vivo · ${Math.round(current.frames * 1000 / (now - current.started))} fps`);
           current.frames = 0;
           current.started = now;
         }
@@ -55,7 +55,7 @@
               if (headerUsed < headerSize) continue;
               kind = header[0];
               const length = view.getUint32(1);
-              if ((kind !== 1 && kind !== 2) || !length || length > maximumFrame) throw new Error('El servidor devolvió una trama de vídeo no válida.');
+              if ((kind !== 1 && kind !== 2) || !length || length > maximumFrame) throw new Error(uiText('El servidor devolvió una trama de vídeo no válida.'));
               payload = new Uint8Array(length);
               used = 0;
             }
@@ -90,7 +90,7 @@
 
     async function begin() {
       if (!context || !window.createImageBitmap) {
-        message('Este navegador no puede mostrar el vídeo. Todavía puedes tomar fotos.', 'alert');
+        message(uiText('Este navegador no puede mostrar el vídeo. Todavía puedes tomar fotos.'), 'alert');
         return;
       }
       const name = camera();
@@ -98,22 +98,22 @@
       const current = {abort: new AbortController(), frames: 0, started: null, accepted: false, finished: new Promise((r) => { release = r; })};
       connection = current;
       onState(true, false);
-      message(`Abriendo la cámara de ${cameraNames[name]}…`);
+      message(uiText`Abriendo la cámara de ${cameraNames[name]}…`);
       try {
         const headers = {'X-Mesa': 'video', 'X-Mesa-Camera': name};
         if (rectify()) headers['X-Mesa-Rectify'] = 'yes';
         const response = await fetch('/api/machine/live', {method: 'POST', headers, signal: current.abort.signal});
-        if (!response.ok) throw new Error(await response.text());
+        if (!response.ok) throw new Error(uiText(await response.text()));
         current.accepted = true;
         await showStream(response.body, current);
-        if (!current.abort.signal.aborted) message('Se cerró el vídeo.', 'alert');
+        if (!current.abort.signal.aborted) message(uiText('Se cerró el vídeo.'), 'alert');
       } catch (error) {
-        if (!current.abort.signal.aborted) message(error instanceof TypeError ? 'Se perdió la conexión de vídeo.' : error.message, 'alert');
+        if (!current.abort.signal.aborted) message(error instanceof TypeError ? uiText('Se perdió la conexión de vídeo.') : error.message, 'alert');
       } finally {
         if (current.accepted && current.abort.signal.aborted) await waitForRelease();
         connection = null;
         canvas.hidden = true;
-        if (current.abort.signal.aborted) message('Vídeo cerrado.');
+        if (current.abort.signal.aborted) message(uiText('Vídeo cerrado.'));
         onState(false, false);
         release();
       }
@@ -125,7 +125,7 @@
       if (!current.abort.signal.aborted) {
         current.abort.abort();
         onState(true, true);
-        message('Cerrando el vídeo…');
+        message(uiText('Cerrando el vídeo…'));
       }
       return current.finished;
     }
@@ -140,11 +140,15 @@
   const machine = createLive({
     canvas: $('#machine-live-frame'),
     camera: () => $('input[name="machine-camera"]:checked').value,
-    message: (text, tone = '') => { note.textContent = text; note.dataset.tone = tone; },
+    message: (text, tone = '') => {
+      note.textContent = text;
+      note.dataset.tone = tone;
+      if (tone === 'alert') window.machineNotices.inline(note, 'Cámara');
+    },
     onState: (open, stopping) => {
       button.setAttribute('aria-pressed', String(open));
       button.disabled = stopping;
-      button.querySelector('span').textContent = stopping ? 'Cerrando vídeo…' : open ? 'Cerrar vídeo' : 'Ver en vivo';
+      button.querySelector('span').textContent = stopping ? uiText('Cerrando vídeo…') : open ? uiText('Cerrar vídeo') : uiText('Ver en vivo');
       window.dispatchEvent(new CustomEvent('machine-video', {detail: {open}}));
     },
   });

@@ -26,13 +26,13 @@
     }
     for (const list of groups.values()) {
       const op = list[0].op, box = vectorSvg(list);
-      out.push({kind: 'svg', op, objs: list, label: `${OPS[op.mode]} de trazos · ${op.power} % · ${op.speed} mm/s · ${op.passes}× · ${list.length} ${list.length === 1 ? 'objeto' : 'objetos'}`,
+      out.push({kind: 'svg', op, objs: list, label: uiText`${OPS[op.mode]} de trazos · ${op.power} % · ${op.speed} mm/s · ${op.passes}× · ${list.length} ${list.length === 1 ? 'objeto' : 'objetos'}`,
         center: [box.x0 + box.w / 2, box.y0 + box.h / 2], width: Math.max(box.w, 0.5), svg: box.text});
     }
     for (const o of visible.filter(isBitmap)) {
       const b = bounds(o);
       out.push({kind: 'image', op: o.op, objs: [o], center: [b.x + b.w / 2, b.y + b.h / 2], width: b.w,
-        label: `${OPS[o.op.mode]} de imagen · ${o.name}${o.op.mode === 'color' ? '' : ` · ${o.op.power} % · ${o.op.speed} mm/s`}`});
+        label: uiText`${OPS[o.op.mode]} de imagen · ${o.name}${o.op.mode === 'color' ? '' : uiText` · ${o.op.power} % · ${o.op.speed} mm/s`}`});
     }
     return out.sort((a, b) => ORDER[a.op.mode] - ORDER[b.op.mode]);
   }
@@ -90,6 +90,7 @@
     const phase = phases[index];
     if (!phase) return;
     const file = phase.kind === 'svg' ? new File([phase.svg], 'trabajo.svg', {type: 'image/svg+xml'}) : await bitmapFile(phase);
+    if (phases[index] !== phase || select.value !== String(index) || window.currentPage !== 'diseno' || window.laserController?.active()) return;
     const transfer = new DataTransfer();
     transfer.items.add(file);
     fileInput.files = transfer.files;
@@ -111,7 +112,7 @@
     const previous = select.value;
     select.replaceChildren(...(phases.length
       ? phases.map((p, i) => Object.assign(document.createElement('option'), {value: String(i), textContent: `${i + 1}. ${p.label}`}))
-      : [Object.assign(document.createElement('option'), {value: '', textContent: 'Sin objetos: vuelve al editor'})]));
+      : [Object.assign(document.createElement('option'), {value: '', textContent: uiText('Sin objetos: vuelve al editor')})]));
     if (previous && phases[Number(previous)]) select.value = previous;
   }
 
@@ -121,6 +122,9 @@
     fill();
     if (phases.length) load(Number(select.value || 0)); else { fileInput.value = ''; fileInput.dispatchEvent(new Event('change', {bubbles: true})); }
   });
-  $('#ed-process').addEventListener('click', () => { location.hash = '#diseno'; });
+  $('#ed-process').addEventListener('click', () => {
+    if (!window.laserController?.active()) select.selectedIndex = 0;
+    location.hash = '#diseno';
+  });
   window.computePhases = computePhases;
 }

@@ -70,12 +70,26 @@ int main(void) {
     uint8_t *photo = rd("tests/data/table_small.jpg", &n), *png = rd("tests/data/prueba.png", &pn);
     CHECK(photo && png);
     if (!photo || !png) return 1;
+    AlignMaterial surface;
+    char err[XT_ERRLEN] = "";
+    CHECK(web_find_surface(photo, n, &surface, err) == 0);
+    if (surface.found) {
+        CHECK(fabs(fmax(surface.w, surface.h) - 125.8) < 4.0);
+        CHECK(fabs(fmin(surface.w, surface.h) - 89.4) < 4.0);
+    }
+    size_t empty_size;
+    uint8_t *empty = rd("tests/data/table_empty.jpg", &empty_size);
+    CHECK(empty);
+    if (empty) {
+        CHECK(web_find_surface(empty, empty_size, &surface, err) != 0);
+        free(empty);
+    }
+    err[0] = '\0';
     int rw, rh;
     uint8_t *ref = job_image_rgba(png, pn, &rw, &rh);
     CamModel model;
     cam_default_model(&model);
     Material mat;
-    char err[256] = "";
     CHECK(cam_detect_material(&model, photo, n, 4.0, &mat, err, sizeof err) == 0);
     double cx = mat.cx + 3, cy = mat.cy - 2, width = 75, angle = 4;
     size_t printed_size;
@@ -101,6 +115,11 @@ int main(void) {
     uint8_t *wrong = rd("tests/data/table_strip.jpg", &wn);
     CHECK(wrong);
     if (wrong) {
+        CHECK(web_find_surface(wrong, wn, &surface, err) == 0);
+        if (surface.found) {
+            CHECK(fabs(fmax(surface.w, surface.h) - 353.3) < 4.0);
+            CHECK(fabs(fmin(surface.w, surface.h) - 88.4) < 4.0);
+        }
         rc = web_color_fit(photo, n, wrong, wn, wrong, wn, &fit, &used, err);
         printf("referencia ajena  rc=%d  conf %.2f  %s\n", rc, fit.confidence, rc ? err : fit.note);
         CHECK(rc != 0 || fit.confidence < 0.5);

@@ -3,8 +3,8 @@
   const KEY = 'm2.job.v1';
   const ACTIVE = new Set(['preparing', 'ready', 'starting', 'running', 'paused', 'stopping', 'unknown']);
   const TITLES = {
-    preparing: 'Midiendo y preparando', ready: 'Listo para iniciar', starting: 'Iniciando', running: 'Trabajando',
-    paused: 'En pausa', stopping: 'Parando', stopped: 'Detenido', finished: 'La M2 informó que terminó', failed: 'Interrumpido', unknown: 'Estado sin confirmar',
+    preparing: uiText('Midiendo y preparando'), ready: uiText('Listo para iniciar'), starting: uiText('Iniciando'), running: uiText('Trabajando'),
+    paused: uiText('En pausa'), stopping: uiText('Parando'), stopped: uiText('Detenido'), finished: uiText('La M2 informó que terminó'), failed: uiText('Interrumpido'), unknown: uiText('Estado sin confirmar'),
   };
   const bar = $('#laser-progress'), barRow = $('#laser-progress-row'), barEta = $('#laser-eta'), viewLink = $('#laser-view');
   const panel = $('#job-panel'), svg = $('#job-svg'), rest = $('#job-rest'), done = $('#job-done'), head = $('#job-head');
@@ -108,24 +108,24 @@
     if (barShown) {
       bar.value = Math.round((p.frac ?? 0) * 100);
       bar.toggleAttribute('data-unknown', p.frac == null);
-      barEta.textContent = c.phase === 'finished' ? `Terminó tras ${clock(p.elapsed)}`
-        : c.phase === 'stopped' ? `Detenido a los ${clock(p.elapsed)}`
-        : p.frac == null ? `Transcurrido ${clock(p.elapsed)}`
-        : p.left >= 0 ? `${bar.value} % · quedan ~${clock(p.left)} (estimado)` : `${bar.value} % · tarda más de lo estimado (+${clock(-p.left)})`;
+      barEta.textContent = c.phase === 'finished' ? uiText`Terminó tras ${clock(p.elapsed)}`
+        : c.phase === 'stopped' ? uiText`Detenido a los ${clock(p.elapsed)}`
+        : p.frac == null ? uiText`Transcurrido ${clock(p.elapsed)}`
+        : p.left >= 0 ? uiText`${bar.value} % · quedan ~${clock(p.left)} (estimado)` : uiText`${bar.value} % · tarda más de lo estimado (+${clock(-p.left)})`;
     }
     viewLink.hidden = !(active && c.phase !== 'preparing') || window.currentPage === 'diseno';
 
     // panel y mesa animada en Procesar
-    const showPanel = active || showResult;
+    const showPanel = active || (showResult && c.plan === window.currentDesignPlan());
     panel.hidden = !showPanel;
     if (showPanel) {
-      $('#job-phase').textContent = TITLES[c.phase] ?? 'Trabajo';
+      $('#job-phase').textContent = TITLES[c.phase] ?? uiText('Trabajo');
       const pct = p?.frac != null ? Math.round(p.frac * 100) : 0;
       $('#job-percent').textContent = p?.frac != null ? `${pct} %` : '—';
       $('#job-progress').value = pct;
       $('#job-elapsed').textContent = p ? clock(p.elapsed) : '—';
       $('#job-total').textContent = run?.seconds ? clock(run.seconds) : '—';
-      $('#job-eta').textContent = !p || p.left == null ? '—' : p.left >= 0 ? `~${clock(p.left)}` : `+${clock(-p.left)} de más`;
+      $('#job-eta').textContent = !p || p.left == null ? '—' : p.left >= 0 ? `~${clock(p.left)}` : uiText`+${clock(-p.left)} de más`;
     }
     const animate = showPanel && prepareGeometry(c.plan);
     svg.toggleAttribute('hidden', !animate);
@@ -134,7 +134,7 @@
       head.toggleAttribute('hidden', !(live && p?.frac != null && p.frac < 1));
       head.classList.toggle('paused', c.phase === 'paused');
       drawProgress(p?.frac ?? 0);
-    } else if (geometry && !showPanel) {
+    } else if (geometry) {
       geometry = null;
       done.setAttribute('d', '');
       rest.setAttribute('d', '');

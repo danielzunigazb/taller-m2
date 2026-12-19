@@ -4,6 +4,9 @@
 #include "align.h"
 #include "xtool.h"
 
+// Busca un rectángulo de material en la vista cenital, sin descontar margen.
+int web_find_surface(const uint8_t *photo, size_t photo_size, AlignMaterial *material, char err[XT_ERRLEN]);
+
 // Alinea la imagen a imprimir con lo que ya hay impreso en la pieza, a partir de la foto original de la cámara
 // superior (JPEG). Con `ref` (la capa ya impresa, mismo lienzo que `image`) usa el registro preciso; sin ella,
 // ajusta al rectángulo de la tinta. `used_reference` dice cuál se aplicó. 0 ok.

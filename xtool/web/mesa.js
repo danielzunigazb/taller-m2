@@ -5,9 +5,9 @@ const state = {
   columns: 4, rows: 2, cursor: [216, 169.5],
 };
 const overlay = $('#overlay');
-const corners = ['superior izquierda', 'superior derecha', 'inferior derecha', 'inferior izquierda'];
+const corners = [uiText('superior izquierda'), uiText('superior derecha'), uiText('inferior derecha'), uiText('inferior izquierda')];
 const presets = [[24, 22], [408, 22], [408, 317], [24, 317]];
-const format = new Intl.NumberFormat('es', {maximumFractionDigits: 1});
+const format = new Intl.NumberFormat(uiLanguage, {maximumFractionDigits: 1});
 const steppers = [...document.querySelectorAll('[data-change]')];
 const lerp = (a, b, t) => a.map((value, i) => value + (b[i] - value) * t);
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -64,14 +64,14 @@ function render() {
   const complete = state.phase === 'done';
   const placing = Boolean(state.photo && !aligned && !state.busy);
   $('#capture').disabled = state.busy;
-  $('#capture span').textContent = state.photo ? 'Nueva foto' : 'Tomar foto';
+  $('#capture span').textContent = state.photo ? uiText('Nueva foto') : uiText('Tomar foto');
   $('#photo').hidden = !state.photo;
   $('#empty').hidden = Boolean(state.photo);
   overlay.toggleAttribute('hidden', !state.photo);
   overlay.classList.toggle('active', placing);
   overlay.tabIndex = placing ? 0 : -1;
   overlay.setAttribute('aria-disabled', String(!placing));
-  overlay.setAttribute('aria-label', placing ? `Marcar esquina ${corners[state.points.length]}. Usa las flechas y pulsa Intro.` : 'Trazado de la hoja');
+  overlay.setAttribute('aria-label', placing ? uiText`Marcar esquina ${corners[state.points.length]}. Usa las flechas y pulsa Intro.` : uiText('Trazado de la hoja'));
   $('#cursor').toggleAttribute('hidden', !placing);
   $('#cursor').setAttribute('transform', `translate(${state.cursor.join(' ')})`);
   $('#realign').hidden = !state.points.length || reviewing;
@@ -80,7 +80,7 @@ function render() {
   $('#review-details').hidden = !reviewing;
   $('#confirm-position').disabled = state.busy || complete;
   $('#back').disabled = state.busy;
-  $('#job-title').textContent = reviewing ? 'Revisar trazado' : 'Dividir hoja';
+  $('#job-title').textContent = reviewing ? uiText('Revisar trazado') : uiText('Dividir hoja');
   $('#job-description').hidden = reviewing;
   steppers.forEach((button) => {
     const next = state[button.dataset.field] + Number(button.dataset.change);
@@ -95,22 +95,22 @@ function render() {
     const w = (distance(tl, tr) + distance(bl, br)) / (2 * state.columns);
     const h = (distance(tl, bl) + distance(tr, br)) / (2 * state.rows);
     $('#piece-size').textContent = `${format.format(w)} × ${format.format(h)} mm`;
-  } else $('#piece-size').textContent = 'Por alinear';
-  $('#guide').textContent = !state.photo ? 'Aquí aparecerán la hoja y las líneas de corte.'
-    : aligned ? 'Las líneas azules muestran por dónde se dividirá la hoja.'
-    : `Marca la esquina ${corners[state.points.length]} (${state.points.length + 1} de 4).`;
+  } else $('#piece-size').textContent = uiText('Por alinear');
+  $('#guide').textContent = !state.photo ? uiText('Aquí aparecerán la hoja y las líneas de corte.')
+    : aligned ? uiText('Las líneas azules muestran por dónde se dividirá la hoja.')
+    : uiText`Marca la esquina ${corners[state.points.length]} (${state.points.length + 1} de 4).`;
   $('#step-align').toggleAttribute('aria-current', !reviewing);
   $('#step-review').toggleAttribute('aria-current', reviewing);
   (reviewing ? $('#step-review') : $('#step-align')).setAttribute('aria-current', 'step');
   $('#review').disabled = state.busy || !aligned || count < 2 || complete
     || (reviewing && !$('#confirm-position').checked);
-  $('#review span').textContent = complete ? 'Trazado revisado'
-    : reviewing ? 'Confirmar trazado' : 'Revisar trabajo';
+  $('#review span').textContent = complete ? uiText('Trazado revisado')
+    : reviewing ? uiText('Confirmar trazado') : uiText('Revisar trabajo');
   $('#review use').setAttribute('href', reviewing ? '#icon-check' : '#icon-arrow');
-  $('#action-help').textContent = reviewing ? 'La revisión no inicia ningún corte.'
-    : !aligned ? 'Marca las cuatro esquinas para revisar.'
-    : count < 2 ? 'Añade una fila o columna para dividir la hoja.'
-    : 'Se tomará otra foto para comprobar la posición.';
+  $('#action-help').textContent = reviewing ? uiText('La revisión no inicia ningún corte.')
+    : !aligned ? uiText('Marca las cuatro esquinas para revisar.')
+    : count < 2 ? uiText('Añade una fila o columna para dividir la hoja.')
+    : uiText('Se tomará otra foto para comprobar la posición.');
   draw();
 }
 
@@ -135,7 +135,7 @@ function mark(point) {
   if (!state.photo || state.busy || state.points.length === 4) return;
   const next = [...state.points, point];
   if (!valid(next)) {
-    notice('Sigue el orden indicado y marca esquinas distintas de la hoja.', 'error');
+    notice(uiText('Sigue el orden indicado y marca esquinas distintas de la hoja.'), 'error');
     return;
   }
   notice();
@@ -170,7 +170,7 @@ overlay.addEventListener('keydown', (event) => {
 async function photo(review) {
   if (state.busy) return;
   state.busy = true;
-  notice(review ? 'Comprobando la hoja con una foto nueva…' : 'Tomando una foto de la mesa…');
+  notice(review ? uiText('Comprobando la hoja con una foto nueva…') : uiText('Tomando una foto de la mesa…'));
   render();
   try {
     const response = await fetch(review ? '/api/review' : '/api/capture', {
@@ -183,9 +183,9 @@ async function photo(review) {
         if (state.photo) URL.revokeObjectURL(state.photo);
         state.photo = null;
         $('#photo').removeAttribute('src');
-        $('#photo-label').textContent = 'Cámara superior';
+        $('#photo-label').textContent = uiText('Cámara superior');
       }
-      throw new Error(await response.text());
+      throw new Error(uiText(await response.text()));
     }
     const next = URL.createObjectURL(await response.blob());
     const previous = state.photo;
@@ -193,18 +193,18 @@ async function photo(review) {
     state.photo = next;
     state.capture = response.headers.get('X-Mesa-Captura');
     if (previous) URL.revokeObjectURL(previous);
-    $('#photo-label').textContent = review ? 'Foto de revisión' : 'Foto de la cámara superior';
+    $('#photo-label').textContent = review ? uiText('Foto de revisión') : uiText('Foto de la cámara superior');
     const moved = response.headers.get('X-Mesa-Material') === 'cambio';
     if (!review || moved) {
       resetAlignment();
-      notice(moved ? 'La foto cambió. Marca de nuevo las esquinas antes de revisar.' : '', moved ? 'error' : '');
+      notice(moved ? uiText('La foto cambió. Marca de nuevo las esquinas antes de revisar.') : '', moved ? 'error' : '');
     } else {
       state.phase = 'review';
       $('#confirm-position').checked = false;
       notice();
     }
   } catch (error) {
-    notice(error instanceof TypeError ? 'No pude conectar con Mesa. Comprueba que la aplicación siga abierta.' : error.message, 'error');
+    notice(error instanceof TypeError ? uiText('No pude conectar con Mesa. Comprueba que la aplicación siga abierta.') : error.message, 'error');
   } finally {
     state.busy = false;
     render();
@@ -231,7 +231,7 @@ $('#review').addEventListener('click', () => {
     photo(true);
   } else if (state.phase === 'review' && $('#confirm-position').checked) {
     state.phase = 'done';
-    notice('Trazado revisado. No se ha enviado a la máquina.', 'done');
+    notice(uiText('Trazado revisado. No se ha enviado a la máquina.'), 'done');
     render();
     $('#back').focus();
   }
