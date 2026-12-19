@@ -16,6 +16,12 @@ cleanly without pulling.
 
 ## Quick start
 
+On **Arch Linux x86_64**, install the `.pkg.tar.zst` from [Releases](https://github.com/danielzunigazb/xtool-m2-linux/releases)
+when available: `sudo pacman -U ./taller-m2-*-x86_64.pkg.tar.zst`, then run `xtool-web`. See the
+[installation guide](docs/instalacion.md) for Fedora and other distributions.
+
+### Build and run from the repository
+
 On Arch Linux, install `base-devel openssl cjson libevent libpng libjpeg-turbo ffmpeg zlib`.
 SDL3 is only needed for the reference desktop app.
 

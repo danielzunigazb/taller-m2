@@ -29,6 +29,12 @@ las cuatro piezas se separaron sin tirar de ellas. Ver [estado de validación](d
 
 ## Inicio rápido
 
+En **Arch Linux x86_64**, descarga `taller-m2-…-x86_64.pkg.tar.zst` de [Releases](https://github.com/danielzunigazb/xtool-m2-linux/releases)
+si está disponible para la versión que buscas. Instálalo con `sudo pacman -U ./taller-m2-*-x86_64.pkg.tar.zst` y ejecuta `xtool-web`.
+Para Fedora u otras distribuciones, consulta [Instalación](docs/instalacion.md).
+
+### Compilar y ejecutar desde el repositorio
+
 Requisitos (Arch): `base-devel openssl cjson libevent libpng libjpeg-turbo ffmpeg zlib`.
 SDL3 solo se necesita para compilar la app de referencia.
 

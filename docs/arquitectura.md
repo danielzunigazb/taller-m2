@@ -74,7 +74,9 @@ durante un trabajo, pero se cierra solo antes de iniciar.
 | `maquina.js` | Enrutado por `#hash` (`inicio`, `nuevo`, `mesa`, `editor`, `diseno`, `maquina`, `control`, `mantenimiento`, `notificaciones`), estado y control; emite `section` |
 | `proyectos.js` | Pestañas, guardado automático, abrir/exportar `.m2p`, plantillas |
 | `asistente.js` | Foto → máscara → recomendaciones → objetivo → material |
-| `editor.js` | Lienzo SVG, herramientas, historial, capas, matrices, exportación y división; la vista previa y los cortes definitivos comparten la geometría en mm |
+| `editor.js` | Estado del editor, interacción con el lienzo SVG, historial, capas y exportación |
+| `editor-geometry.js` | Formas, trayectorias Bézier, transformaciones y coordenadas locales/de mesa |
+| `editor-division.js` | Geometría en mm para la vista previa y los cortes definitivos de una división |
 | `fuentes.js`, `formas.js` | Selector de fuentes; biblioteca de formas, plantillas y materiales de referencia |
 | `procesar.js`, `diseno.js` | Del proyecto a trabajos; colocación, cálculo, comprobaciones y preparación |
 | `video.js` | Visor de vídeo en vivo (usado en Máquina y Procesar) |
@@ -82,7 +84,9 @@ durante un trabajo, pero se cierra solo antes de iniciar.
 | `mantenimiento.js`, `mesa.js` | Mantenimiento; «Dividir hoja» |
 | `notificaciones.js` | Historial de avisos observados en el navegador y controles para cerrar avisos en línea |
 
-Todos los módulos usan `'use strict'` y un bloque propio `{ … }` para no pisar funciones globales entre archivos.
+Los scripts usan `'use strict'` y mantienen sus funciones privadas en un bloque o ámbito propio.
+`editor-geometry.js` y `editor-division.js` se cargan antes de `editor.js`; `window.editor` sigue siendo la
+interfaz del editor para proyectos, plantillas y procesamiento.
 
 ### Datos en el navegador
 

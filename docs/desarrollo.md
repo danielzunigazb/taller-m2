@@ -4,7 +4,7 @@
 
 Arch Linux (o similar), compilador C con soporte C17/gnu17 y estas bibliotecas (con `pkg-config`):
 
-`openssl`, `cjson`, `libevent`, `libpng`, `libjpeg-turbo` (`turbojpeg`), `ffmpeg` (`libavcodec`, `libswscale`, `libavutil`),
+`openssl`, `cjson`, `libevent`, `libpng`, `libjpeg-turbo` 3 o posterior (`turbojpeg`), `ffmpeg` (`libavcodec`, `libswscale`, `libavutil`),
 `zlib` y `sdl3` solo para la app de referencia. Las pruebas de interfaz se hicieron en Chromium, que no es dependencia
 del proyecto.
 
@@ -16,12 +16,13 @@ Desde `xtool/`:
 make web                 # xtool-web (servidor + interfaz web)
 make                     # xtool, xtool-studio, xtool-discover, xtool-ws
 make build/xtool-web-sim # servidor simulado (sin conexión a la M2)
+sudo make install-web    # servidor, CLI, recursos y servicio de usuario en /usr/local
 sudo make install PREFIX=/usr/local   # binarios, fuentes y lanzador de escritorio de la app SDL3
 make clean
 ```
 
-Si usas el ejemplo `xtool/packaging/xtool-web.service`, ajusta `WorkingDirectory` y `ExecStart` a la ubicación de tu copia antes
-de instalar el servicio de usuario.
+`install-web` admite `PREFIX` y `DESTDIR`. El lanzador instalado funciona desde cualquier directorio.
+Para activar el servicio de usuario, sigue la [guía de instalación](instalacion.md#abrir-la-interfaz).
 
 El servidor está escrito en C y la interfaz usa HTML, CSS y JavaScript. No requiere Electron ni Wine; Wine se usa
 en `oracle/` como referencia de desarrollo y como alternativa opcional al generador nativo de tinta.
@@ -50,12 +51,25 @@ esas peticiones al servidor real.
 |---|---|
 | `make test` | Tramas, generación y verificación de G-code, cámara, alineación y detección de cuatro bordes con fotos guardadas |
 | `make test-web` | Diseño SVG/PNG/JPG, ciclo de trabajo con transporte simulado, mantenimiento, color y generador de tinta nativo |
-| `node --test tests/test_web_state.cjs` | Autoguardado, conflictos entre pestañas, cambio de fase y seguimiento tras reiniciar el servidor |
+| `node --test tests/*.cjs` | Autoguardado, conflictos entre pestañas, cambio de fase, reinicio del servidor y geometría del editor |
 | `unshare -Urn sh -c 'ip link set lo up && python3 tests/test_web_instance.py'` | HTTP real contra `build/xtool-web-sim`: rechaza una instancia anterior tras reiniciar, aunque se reutilice el número de plan. No usa el puerto del servidor real |
 
 Las pruebas **no usan hardware**. El simulador imita el formato real de los eventos de la M2; un fallo real (buscar el
 aviso de fin en el campo equivocado) pasó desapercibido cuando el simulador usaba el mismo formato erróneo, así que ante
 un cambio de protocolo comprueba el formato contra la máquina.
+
+GitHub Actions compila y ejecuta estas pruebas en cada pull request, push a `main` y etiqueta `v*`. También genera
+e instala un paquete Arch x86_64 y comprueba que el servidor instalado entregue la interfaz y las fuentes desde fuera
+del repositorio. En una etiqueta estable como `v1.1.0`, adjunta el `.pkg.tar.zst` a la release tras pasar las pruebas.
+
+Para reproducir el paquete en Arch, ejecuta como usuario normal desde la raíz del repositorio:
+
+```sh
+PKGDEST="$PWD/dist" bash xtool/packaging/arch/build.sh
+```
+
+El empaquetado usa `HEAD` por omisión; puedes pasar una etiqueta o un commit. Incluye los archivos de ese commit,
+no los cambios sin commit.
 
 Pruebas de interfaz: recorre [los flujos](flujos.md) en el simulador o con respuestas HTTP de prueba. Para revisar la división,
 usa una máscara girada y comprueba que los extremos de la vista previa coincidan con los objetos añadidos y no salgan

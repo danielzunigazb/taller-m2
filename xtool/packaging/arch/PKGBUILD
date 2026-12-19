@@ -1,0 +1,20 @@
+pkgname=taller-m2
+pkgver=${TALLER_M2_PKGVER:?run xtool/packaging/arch/build.sh}
+pkgrel=1
+pkgdesc='Local web editor and CLI for the xTool M2'
+arch=('x86_64')
+url='https://github.com/danielzunigazb/xtool-m2-linux'
+license=('GPL-3.0-or-later')
+depends=('glibc' 'openssl' 'cjson' 'libevent' 'libpng' 'libjpeg-turbo>=3' 'ffmpeg' 'zlib')
+makedepends=('pkgconf')
+options=('!debug')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=("${TALLER_M2_SOURCE_SHA256:?run xtool/packaging/arch/build.sh}")
+
+build() {
+  make -C "$srcdir/$pkgname-$pkgver/xtool" web build/xtool
+}
+
+package() {
+  make -C "$srcdir/$pkgname-$pkgver/xtool" install-web PREFIX=/usr DESTDIR="$pkgdir"
+}

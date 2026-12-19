@@ -86,6 +86,21 @@ $(BIN):
 
 TEST_SVG ?= tests/data/mandala.svg
 PREFIX ?= /usr/local
+WEB_DATA = $(PREFIX)/share/taller-m2
+
+install-web: web $(BIN)/xtool
+	install -Dm755 $(BIN)/xtool-web "$(DESTDIR)$(PREFIX)/libexec/taller-m2/xtool-web"
+	install -Dm755 $(BIN)/xtool "$(DESTDIR)$(PREFIX)/bin/xtool"
+	install -d "$(DESTDIR)$(WEB_DATA)/web" "$(DESTDIR)$(WEB_DATA)/assets/fonts"
+	install -m644 web/*.html web/*.css web/*.js "$(DESTDIR)$(WEB_DATA)/web/"
+	install -m644 assets/fonts/* "$(DESTDIR)$(WEB_DATA)/assets/fonts/"
+	printf '#!/bin/sh\ncd "%s" || exit 1\nexec "%s/libexec/taller-m2/xtool-web" "$$@"\n' \
+		"$(WEB_DATA)" "$(PREFIX)" > $(BIN)/xtool-web.sh
+	install -Dm755 $(BIN)/xtool-web.sh "$(DESTDIR)$(PREFIX)/bin/xtool-web"
+	sed 's|^ExecStart=.*|ExecStart=$(PREFIX)/bin/xtool-web|' packaging/xtool-web.service > $(BIN)/xtool-web.service
+	install -Dm644 $(BIN)/xtool-web.service "$(DESTDIR)$(PREFIX)/lib/systemd/user/xtool-web.service"
+	install -Dm644 ../LICENSE "$(DESTDIR)$(PREFIX)/share/licenses/taller-m2/LICENSE"
+
 install: all
 	install -Dm755 $(BIN)/xtool-studio $(DESTDIR)$(PREFIX)/libexec/xtool-studio/bin/xtool-studio
 	install -Dm755 $(BIN)/xtool $(DESTDIR)$(PREFIX)/bin/xtool
@@ -100,4 +115,4 @@ install: all
 clean:
 	rm -rf $(BIN)
 
-.PHONY: all web clean test test-web install
+.PHONY: all web clean test test-web install install-web
