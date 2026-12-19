@@ -10,9 +10,8 @@ cámara, grabar, cortar e imprimir a color. Se abre en tu navegador, sin Electro
 > Studio 1.12.8 y se verificó contra una M2 real. El programa original **no** está en este repositorio.
 
 **Probado en una M2 real:** grabado, división de una hoja en cuatro desde el editor e impresión a color
-con el generador nativo. En la prueba de corte quedaron pequeñas uniones en los bordes que cedieron
-con un poco de fuerza. El ajuste de extensión de los extremos ya se probó en el navegador; queda
-por comprobar en papel que las cuatro piezas salgan sin tirar de ellas. Ver [estado de validación](docs/estado.md).
+con el generador nativo. El operador confirmó que, al extender los extremos de los cortes compartidos,
+las cuatro piezas se separaron sin tirar de ellas. Ver [estado de validación](docs/estado.md).
 
 [![Editor de Taller M2 con la vista previa de una división 2×2 sobre una hoja girada](docs/capturas/editor-division.png)](docs/flujos.md#dividir-una-hoja-en-cuatro)
 

@@ -38,7 +38,7 @@ sin hardware, con el transporte de pruebas o respuestas HTTP de prueba.
 | Imágenes: pegar del portapapeles, recortar (con giro/reflejo), recortar a la máscara, brillo/contraste/invertir | Hecho; probado en navegador, sin láser |
 | Exportar SVG/PNG/JPG y `.m2p`; guardado en el navegador | Hecho |
 | Procesar: fases, vídeo con trazado, confirmación visual obligatoria, preparación | Flujo usado en M2 real. Verificado en navegador que vuelve a preparar el diseño actual tras terminar otro trabajo |
-| División en el editor: máscara de cuatro bordes, cortes compartidos y extensión de extremos | Detección probada con fotos reales; geometría y límites probados en navegador. Falta validar la separación limpia en papel usando la extensión |
+| División en el editor: máscara de cuatro bordes, cortes compartidos y extensión de extremos | Detección probada con fotos reales; geometría y límites probados en navegador. El operador confirmó en la M2 que las cuatro piezas de papel se separaron sin tirar al usar la extensión |
 | Cierre de avisos e historial con fecha y hora local | Probado en navegador con avisos simulados, sondeo y recarga |
 
 ## Color (módulo de tinta HANYIN)

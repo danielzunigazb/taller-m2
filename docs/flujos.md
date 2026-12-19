@@ -29,8 +29,8 @@ los proyectos a mano; **Archivo → Exportar proyecto** guarda una copia `.m2p`.
 
 **Resultado real (19 de diciembre de 2026):** el trabajo salió del editor y se ejecutó en la M2. El operador
 separó las cuatro piezas con un poco de fuerza en las pequeñas uniones de los bordes. La foto muestra el
-recorrido tras el trabajo, antes de separar la hoja. La separación limpia con la extensión sigue pendiente
-de una nueva prueba física.
+recorrido de esa primera prueba, antes de separar la hoja. En la prueba posterior con la extensión activada,
+el operador confirmó que las cuatro piezas se separaron sin tirar.
 
 ![Foto de la cámara de mesa de la M2 tras el corte: dos trazos cruzados sobre una hoja blanca](capturas/corte-real-2x2.jpg)
 

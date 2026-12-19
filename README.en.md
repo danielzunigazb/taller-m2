@@ -7,8 +7,8 @@ the machine, and a browser interface in English and Spanish lets you design, che
 engrave, cut, and print in color. No Electron, Wine, account, or cloud service is required for everyday use.
 
 **Verified on a real M2:** engraving, cutting a sheet into four pieces from the editor, and color printing with the
-native generator. The test cut left small joins at the edges that gave way with a little force. Extending the
-cut ends has been tested in the browser; a clean separation on paper still needs a physical test.
+native generator. The operator confirmed that extending the shared cut ends let all four paper pieces separate
+cleanly without pulling.
 
 [![Taller M2 editor previewing a 2 by 2 cut on a rotated sheet](docs/capturas/editor-division.png)](docs/flujos.md#dividir-una-hoja-en-cuatro)
 
