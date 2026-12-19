@@ -39,8 +39,9 @@
   let captureId = '';
   let duration = null;
   let planId = '';
+  let planInstance = '';
   let designRevision = 0;
-  window.currentDesignPlan = () => planId;
+  window.currentDesignPlan = (instance = '') => instance === planInstance ? planId : '';
   let checked = false;
   let busy = false;
   let replacePlacement = false;
@@ -239,6 +240,7 @@
     designRevision++;
     duration = null;
     planId = '';
+    planInstance = '';
     window.jobPlan = null;
     liveSeen = false;
     visual.checked = false;
@@ -361,6 +363,7 @@
       const svg = color ? null : await previewBlob.text();
       if (revision !== designRevision) return;
       planId = response.headers.get('X-Mesa-Plan') ?? '';
+      planInstance = response.headers.get('X-Mesa-Instance') ?? '';
       if (color) {
         const bounds = (response.headers.get('X-Mesa-Bounds') ?? '').split(',').map(Number);
         if (bounds.length !== 4 || !bounds.every(Number.isFinite)) throw new Error(uiText('No pude colocar la vista previa.'));
@@ -371,7 +374,7 @@
           preview.style.setProperty(`--design-${key}`, `${bounds[i] / (i % 2 === 0 ? 432 : 339) * 100}%`);
         preview.classList.add('color-preview');
       } else duration = Number(response.headers.get('X-Mesa-Seconds'));
-      if (!color) window.jobPlan = {plan: planId, seconds: duration, svg};
+      if (!color) window.jobPlan = {plan: planId, instance: planInstance, seconds: duration, svg};
       replaceImage(preview, URL.createObjectURL(previewBlob));
       report(color ? captureId ? uiText('Vista de color lista. Comprueba la pieza con otra foto.')
         : uiText('Vista de color lista. Toma una foto para colocarla sobre la pieza real.')

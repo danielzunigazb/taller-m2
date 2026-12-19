@@ -5,8 +5,11 @@
   const tabs = $('#project-tabs');
   const dateFormat = new Intl.DateTimeFormat(uiLanguage, {dateStyle: 'medium', timeStyle: 'short'});
   let projects = [];
-  let active = localStorage.getItem(ACTIVE) || '';
-  let loading = false, saveTimer = 0;
+  const restored = localStorage.getItem(ACTIVE) || '';
+  let active = '';
+  let loading = false, adding = false, saveTimer = 0;
+  let revision = 0, savedRevision = 0, saveFailed = false;
+  const saveError = uiText('No se pudo guardar. Vuelve a intentar o exporta el proyecto.');
   try { projects = JSON.parse(localStorage.getItem(KEY) ?? '[]').filter((p) => p && typeof p.id === 'string'); } catch { projects = []; }
 
   // ---- documentos en IndexedDB (imágenes incluidas)
@@ -20,10 +23,12 @@
     const db = await database;
     if (!db) return null;
     return new Promise((resolve) => {
-      const transaction = db.transaction('files', mode);
-      const request = run(transaction.objectStore('files'));
-      transaction.oncomplete = () => resolve(request.result ?? null);
-      transaction.onabort = () => resolve(null);
+      try {
+        const transaction = db.transaction('files', mode);
+        const request = run(transaction.objectStore('files'));
+        transaction.oncomplete = () => resolve(request.result ?? null);
+        transaction.onabort = () => resolve(null);
+      } catch { resolve(null); }
     });
   }
   const putDoc = (id, doc) => store('readwrite', (s) => s.put(doc, `doc:${id}`));
@@ -40,16 +45,35 @@
     $('#project-state').textContent = project ? `${text} · ${dateFormat.format(project.updated)}` : '';
   }
 
+  function renderSaveState() {
+    renderState(saveFailed ? saveError : revision !== savedRevision ? uiText('Guardando…') : uiText('Guardado'));
+  }
+
   async function saveNow() {
     const project = current();
-    if (!project || loading) return;
-    project.updated = Date.now();
-    project.count = window.editor.getDoc().objs.length;
-    if (await putDoc(project.id, window.editor.getDoc()) === null) return false;
-    persist();
-    renderState(uiText('Guardado'));
+    if (!project || revision === savedRevision) return true;
+    const savingRevision = revision;
+    const doc = window.editor.getDoc();
+    const count = doc.objs.length;
+    if (await putDoc(project.id, doc) === null) {
+      saveFailed = true;
+      renderSaveState();
+      return false;
+    }
+    try {
+      project.updated = Date.now();
+      project.count = count;
+      persist();
+    } catch {
+      saveFailed = true;
+      renderSaveState();
+      return false;
+    }
+    savedRevision = savingRevision;
+    saveFailed = false;
+    renderSaveState();
     renderHome();
-    return true;
+    return revision === savedRevision;
   }
   window.saveProjectBeforeReload = async () => {
     if (loading) return false;
@@ -58,49 +82,81 @@
     return saveNow();
   };
   window.editor.onSave(() => {
-    if (loading) return;
+    if (!current()) return;
+    revision++;
+    saveFailed = false;
     clearTimeout(saveTimer);
-    renderState(uiText('Guardando…'));
+    renderSaveState();
     saveTimer = setTimeout(saveNow, 400);
   });
 
-  function create(name, doc) {
-    const project = {id: crypto.randomUUID(), name: (name || uiText`Proyecto ${projects.length + 1}`).slice(0, 60), updated: Date.now(), count: doc?.objs?.length ?? 0};
-    projects.push(project);
-    putDoc(project.id, doc ?? {v: 1, objs: []});
-    return project;
-  }
-
-  async function open(id) {
+  async function open(id, navigate = true) {
     const project = projects.find((p) => p.id === id);
-    if (!project) return;
+    if (!project || loading) return false;
     if (busyLaser()) {
       // Con un trabajo activo solo se puede volver al proyecto que lo lanzó, y se va directo a su seguimiento.
-      if (id === active) { location.hash = '#diseno'; return; }
+      if (id === active) { location.hash = '#diseno'; return true; }
       alert(uiText`Hay un trabajo láser activo en «${current()?.name ?? uiText('otro proyecto')}». Termínalo o páralo antes de abrir «${project.name}».`);
-      return;
+      return false;
     }
-    if (current() && id !== active) { clearTimeout(saveTimer); await saveNow(); }
     loading = true;
     try {
-      active = id;
-      persist();
-      window.editor.setDoc(await getDoc(id));
+      if (id !== active) {
+        clearTimeout(saveTimer);
+        if (!await saveNow()) {
+          alert(saveFailed ? saveError : uiText('Espera a que se guarden los cambios antes de abrir otro proyecto.'));
+          return false;
+        }
+        const doc = await getDoc(id);
+        if (!doc) {
+          alert(uiText('No se pudo abrir el proyecto guardado.'));
+          return false;
+        }
+        if (revision !== savedRevision || busyLaser()) return false;
+        try { localStorage.setItem(ACTIVE, id); }
+        catch { alert(uiText('No se pudo abrir el proyecto guardado.')); return false; }
+        active = id;
+        window.editor.setDoc(doc);
+      }
     } finally {
       loading = false;
     }
-    if (!['#editor', '#diseno'].includes(location.hash)) location.hash = '#editor'; else window.dispatchEvent(new Event('section'));
-    renderState(uiText('Guardado'));
+    if (navigate) {
+      if (!['#editor', '#diseno'].includes(location.hash)) location.hash = '#editor';
+      else window.dispatchEvent(new Event('section'));
+    }
+    renderSaveState();
     renderTabs();
+    return true;
   }
 
   async function add(name, doc) {
+    if (loading || adding) return null;
     if (projects.length >= MAX_PROJECTS) { alert(uiText`Puedes tener como máximo ${MAX_PROJECTS} proyectos abiertos. Cierra uno para crear otro.`); return null; }
     if (busyLaser()) { alert(uiText('Hay un trabajo láser activo. Termínalo o páralo antes de crear otro proyecto.')); return null; }
-    const project = create(name, doc);
-    persist();
-    await open(project.id);
-    return project;
+    adding = true;
+    try {
+      if (!await saveNow()) {
+        alert(saveFailed ? saveError : uiText('Espera a que se guarden los cambios antes de abrir otro proyecto.'));
+        return null;
+      }
+      const project = {id: crypto.randomUUID(), name: (name || uiText`Proyecto ${projects.length + 1}`).slice(0, 60), updated: Date.now(), count: doc?.objs?.length ?? 0};
+      if (await putDoc(project.id, doc ?? {v: 1, objs: []}) === null) {
+        alert(saveError);
+        return null;
+      }
+      projects.push(project);
+      try { localStorage.setItem(KEY, JSON.stringify(projects)); }
+      catch {
+        projects.pop();
+        await dropDoc(project.id);
+        alert(saveError);
+        return null;
+      }
+      return await open(project.id) ? project : null;
+    } finally {
+      adding = false;
+    }
   }
 
   function startNew() {
@@ -112,10 +168,16 @@
 
   function remove(id) {
     const project = projects.find((p) => p.id === id);
-    if (!project || busyLaser() || !confirm(uiText`¿Eliminar «${project.name}»? Se borra también todo su contenido guardado.`)) return;
+    if (!project || loading || busyLaser() || !confirm(uiText`¿Eliminar «${project.name}»? Se borra también todo su contenido guardado.`)) return;
     projects = projects.filter((p) => p.id !== id);
     dropDoc(id);
-    if (active === id) { active = ''; location.hash = '#inicio'; }
+    if (active === id) {
+      clearTimeout(saveTimer);
+      active = '';
+      savedRevision = revision;
+      saveFailed = false;
+      location.hash = '#inicio';
+    }
     persist();
     renderTabs();
     renderHome();
@@ -129,7 +191,7 @@
     persist();
     renderTabs();
     renderHome();
-    renderState(uiText('Guardado'));
+    renderSaveState();
   }
 
   async function saveAs() {
@@ -137,7 +199,7 @@
     if (!project) return;
     const name = prompt(uiText('Nombre de la copia'), `${project.name} (copia)`);
     if (!name?.trim()) return;
-    await saveNow();
+    if (!await saveNow()) return;
     await add(name.trim(), JSON.parse(JSON.stringify(window.editor.getDoc())));
   }
 
@@ -253,16 +315,21 @@
   window.addEventListener('laser-state', renderTabs);
   window.addEventListener('section', () => {
     const page = window.currentPage;
-    if ((page === 'editor' || page === 'diseno') && !current()) { location.hash = '#inicio'; return; }
+    if ((page === 'editor' || page === 'diseno') && !current() && !loading) { location.hash = '#inicio'; return; }
     renderTabs();
     if (page === 'inicio') renderHome();
-    if (page === 'editor') renderState(uiText('Guardado'));
+    if (page === 'editor') renderSaveState();
   });
-  window.addEventListener('beforeunload', () => { clearTimeout(saveTimer); if (current() && !loading) { current().updated = Date.now(); persist(); putDoc(active, window.editor.getDoc()); } });
+  window.addEventListener('beforeunload', (event) => {
+    if (!current() || revision === savedRevision) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
 
   renderHome();
   renderTabs();
-  if (['#editor', '#diseno'].includes(location.hash)) {
-    if (current()) open(active); else location.hash = '#inicio';
-  }
+  const onEditor = () => ['#editor', '#diseno'].includes(location.hash);
+  open(restored, onEditor()).then((opened) => {
+    if (!opened && onEditor() && !current()) location.hash = '#inicio';
+  });
 }

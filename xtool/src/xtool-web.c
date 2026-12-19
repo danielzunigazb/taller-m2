@@ -31,6 +31,7 @@ enum { PHOTO_SCALE = 2, PHOTO_W = 864, PHOTO_H = 678, WEB_PORT = 8173 };
 
 typedef struct {
     char ip[16];   // laser, mantenimiento y vídeo guardan este puntero: solo se cambia con todos en reposo
+    char instance[64];
     WebDiscover *discover;
     Scene baseline;
     unsigned long capture_id;
@@ -481,6 +482,7 @@ static void design_preview(struct evhttp_request *req, Mesa *mesa) {
         snprintf(id, sizeof id, "%lu", mesa->plan_id);
         evhttp_add_header(evhttp_request_get_output_headers(req), "X-Mesa-Seconds", estimated);
         evhttp_add_header(evhttp_request_get_output_headers(req), "X-Mesa-Plan", id);
+        evhttp_add_header(evhttp_request_get_output_headers(req), "X-Mesa-Instance", mesa->instance);
         reply(req, 200, "image/svg+xml", body);
     }
     evbuffer_free(body);
@@ -543,6 +545,7 @@ static void color_preview(struct evhttp_request *req, Mesa *mesa) {
     snprintf(rectangle, sizeof rectangle, "%.6f,%.6f,%.6f,%.6f", plan.x, plan.y, plan.w, plan.h);
     struct evkeyvalq *output = evhttp_request_get_output_headers(req);
     evhttp_add_header(output, "X-Mesa-Plan", id);
+    evhttp_add_header(output, "X-Mesa-Instance", mesa->instance);
     evhttp_add_header(output, "X-Mesa-Bounds", rectangle);
     char helper_path[512];
     evhttp_add_header(output, "X-Mesa-Ink-Helper", web_ink_find_helper(helper_path, sizeof helper_path) ? "no" : "yes");
@@ -733,6 +736,7 @@ static void laser_status(struct evhttp_request *req, Mesa *mesa) {
     if (object) {
         cJSON_AddStringToObject(object, "phase", web_laser_phase(status.phase));
         cJSON_AddStringToObject(object, "plan", id);
+        cJSON_AddStringToObject(object, "instance", mesa->instance);
         cJSON_AddStringToObject(object, "message", status.message);
         cJSON_AddBoolToObject(object, "pending", status.pending);
 #ifdef WEB_LASER_SIM_SERVER
@@ -1200,6 +1204,10 @@ int main(int argc, char **argv) {
     setenv("XTOOL_JOB_LOG", "off", 0);   // la simulación no escribe en el registro de trabajos reales
 #endif
     Mesa mesa = {.ip = "172.25.3.1"};   // USB: la M2 da 172.25.3.1 por RNDIS
+    struct timespec started = {0};
+    clock_gettime(CLOCK_REALTIME, &started);
+    snprintf(mesa.instance, sizeof mesa.instance, "%lld-%09ld-%ld",
+             (long long)started.tv_sec, started.tv_nsec, (long)getpid());
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--connect") && i + 1 < argc) {
             ++i;

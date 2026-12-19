@@ -56,10 +56,11 @@
       : `${problem || uiText(current.message) || ''}${measured}`;
     if (message.textContent !== text) message.textContent = text;
     const terminal = ['finished', 'stopped', 'failed'].includes(phase);
+    const instancePrefix = current.instance ? `${current.instance}:` : '';
     noticeId = phase === 'idle' ? null : window.machineNotices.record(ink ? 'Impresión' : 'Trabajo láser',
       text ? `${displayTitle}: ${text.trim()}` : displayTitle,
-      {key: `${current.plan}:${phase}:${Boolean(current.simulation)}`, alert: phase === 'failed' || phase === 'unknown' || offline});
-    const previousDesign = window.currentPage === 'diseno' && current.plan !== window.currentDesignPlan();
+      {key: `${instancePrefix}${current.plan}:${phase}:${Boolean(current.simulation)}`, alert: phase === 'failed' || phase === 'unknown' || offline});
+    const previousDesign = window.currentPage === 'diseno' && current.plan !== window.currentDesignPlan(current.instance);
     bar.hidden = (phase === 'idle' && !current.simulation) ||
       (terminal && (previousDesign || (noticeId != null && dismissed === noticeId)));
     dismiss.hidden = bar.hidden || !terminal;
@@ -89,7 +90,7 @@
       const response = await fetch('/api/laser');
       if (!response.ok) throw new Error();
       const next = await response.json();
-      const changed = next.phase !== current.phase || next.plan !== current.plan;
+      const changed = next.phase !== current.phase || next.plan !== current.plan || next.instance !== current.instance;
       if (changed) {
         check.checked = false;
         problem = '';

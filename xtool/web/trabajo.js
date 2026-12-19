@@ -11,34 +11,52 @@
   const preview = $('#design-preview');
   let run = null;          // {plan, seconds, startedAt, pausedMs, pausedAt, ended, result}
   let geometry = null;     // {plan, segs, total, strs, k, doneText}
-  try { run = JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { run = null; }
-  const save = () => localStorage.setItem(KEY, JSON.stringify(run));
+  try {
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    if (stored?.instance) run = stored;
+  } catch { /* el seguimiento funciona en memoria */ }
+  const save = () => {
+    if (!run.instance) return;
+    try { localStorage.setItem(KEY, JSON.stringify(run)); } catch { /* el seguimiento funciona en memoria */ }
+  };
 
   const clock = (s) => {
     s = Math.max(0, Math.round(s));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   };
 
-  // El servidor numera los trazados desde 1 en cada arranque: un registro de otro arranque no vale.
-  function seconds(plan) {
-    if (window.jobPlan?.plan === plan && Number.isFinite(window.jobPlan.seconds)) return window.jobPlan.seconds;
-    return run?.plan === plan ? run.seconds : null;
+  function matches(record, status) {
+    return record?.plan === status.plan && record?.instance === (status.instance ?? '');
+  }
+
+  function seconds(status) {
+    return matches(window.jobPlan, status) && Number.isFinite(window.jobPlan.seconds) ? window.jobPlan.seconds : null;
+  }
+
+  function startRun(status, startedAt) {
+    run = {plan: status.plan, instance: status.instance ?? '', seconds: seconds(status),
+      startedAt, pausedMs: 0, pausedAt: null, ended: null, result: null};
+    save();
   }
 
   function track(c) {
     const now = Date.now(), ph = c.phase;
-    if (ph === 'preparing' || ph === 'ready') {
-      if (!run || run.plan !== c.plan || run.ended || run.startedAt) { run = {plan: c.plan, seconds: seconds(c.plan), startedAt: null, pausedMs: 0, pausedAt: null, ended: null, result: null}; save(); }
+    if (ph === 'idle') {
+      if (c.plan != null) run = null;
       return;
     }
-    if (!run || run.plan !== c.plan) {
-      if (ph === 'running' || ph === 'paused') { run = {plan: c.plan, seconds: seconds(c.plan), startedAt: now, pausedMs: 0, pausedAt: null, ended: null, result: null}; save(); }
+    if (ph === 'preparing' || ph === 'ready') {
+      if (!matches(run, c) || run.ended || run.startedAt) startRun(c, null);
+      return;
+    }
+    if (!matches(run, c)) {
+      if (ph === 'running' || ph === 'paused') startRun(c, now);
       else return;
     }
     if (ph === 'running') {
       if (!run.startedAt) run.startedAt = now;
       if (run.pausedAt) { run.pausedMs += now - run.pausedAt; run.pausedAt = null; }
-      if (run.seconds == null) run.seconds = seconds(c.plan);
+      if (run.seconds == null) run.seconds = seconds(c);
       run.ended = null;
       save();
     } else if (ph === 'paused') {
@@ -49,7 +67,7 @@
   }
 
   function progress(c) {
-    if (!run || run.plan !== c.plan || !run.startedAt) return null;
+    if (!matches(run, c) || !run.startedAt) return null;
     const now = run.ended ?? Date.now();
     const elapsed = (now - run.startedAt - run.pausedMs - (run.pausedAt && !run.ended ? now - run.pausedAt : 0)) / 1000;
     const total = run.seconds;
@@ -69,12 +87,12 @@
     }
     return {segs, total};
   }
-  function prepareGeometry(plan) {
-    if (geometry?.plan === plan) return true;
-    if (window.jobPlan?.plan !== plan || !window.jobPlan.svg) return false;
+  function prepareGeometry(status) {
+    if (matches(geometry, status)) return true;
+    if (!matches(window.jobPlan, status) || !window.jobPlan.svg) return false;
     const g = segmentsOf(window.jobPlan.svg);
     if (!g.segs.length) return false;
-    geometry = {plan, ...g, k: 0, doneText: ''};
+    geometry = {plan: status.plan, instance: status.instance ?? '', ...g, k: 0, doneText: ''};
     rest.setAttribute('d', g.segs.map((s) => s.d).join(''));
     done.setAttribute('d', '');
     return true;
@@ -100,7 +118,7 @@
     if (!c) return;
     const active = ACTIVE.has(c.phase), p = progress(c);
     const live = c.phase === 'running' || c.phase === 'paused' || c.phase === 'starting';
-    const showResult = run && run.plan === c.plan && run.ended && ['finished', 'stopped', 'failed'].includes(c.phase);
+    const showResult = matches(run, c) && run.ended && ['finished', 'stopped', 'failed'].includes(c.phase);
 
     // barra superior, visible en cualquier pantalla
     const barShown = p && (live || showResult);
@@ -116,7 +134,7 @@
     viewLink.hidden = !(active && c.phase !== 'preparing') || window.currentPage === 'diseno';
 
     // panel y mesa animada en Procesar
-    const showPanel = active || (showResult && c.plan === window.currentDesignPlan());
+    const showPanel = active || (showResult && c.plan === window.currentDesignPlan(c.instance));
     panel.hidden = !showPanel;
     if (showPanel) {
       $('#job-phase').textContent = TITLES[c.phase] ?? uiText('Trabajo');
@@ -124,10 +142,10 @@
       $('#job-percent').textContent = p?.frac != null ? `${pct} %` : '—';
       $('#job-progress').value = pct;
       $('#job-elapsed').textContent = p ? clock(p.elapsed) : '—';
-      $('#job-total').textContent = run?.seconds ? clock(run.seconds) : '—';
+      $('#job-total').textContent = matches(run, c) && run.seconds ? clock(run.seconds) : '—';
       $('#job-eta').textContent = !p || p.left == null ? '—' : p.left >= 0 ? `~${clock(p.left)}` : uiText`+${clock(-p.left)} de más`;
     }
-    const animate = showPanel && prepareGeometry(c.plan);
+    const animate = showPanel && prepareGeometry(c);
     svg.toggleAttribute('hidden', !animate);
     if (animate) {
       preview.hidden = true;

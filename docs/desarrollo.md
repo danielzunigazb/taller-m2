@@ -50,6 +50,7 @@ esas peticiones al servidor real.
 |---|---|
 | `make test` | Tramas, generación y verificación de G-code, cámara, alineación y detección de cuatro bordes con fotos guardadas |
 | `make test-web` | Diseño SVG/PNG/JPG, ciclo de trabajo con transporte simulado, mantenimiento, color y generador de tinta nativo |
+| `node --test tests/test_web_state.cjs` | Fallo y reintento de autoguardado; seguimiento tras reiniciar el servidor |
 
 Las pruebas **no usan hardware**. El simulador imita el formato real de los eventos de la M2; un fallo real (buscar el
 aviso de fin en el campo equivocado) pasó desapercibido cuando el simulador usaba el mismo formato erróneo, así que ante

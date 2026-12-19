@@ -56,7 +56,9 @@ Los id de plan son por arranque del servidor; no valen tras reiniciar. Los de co
 
 ## Trabajo láser
 
-`GET /api/laser` → `{phase, plan, message, pending, distance?, settings?}`.
+`GET /api/laser` → `{phase, plan, instance, message, pending, distance?, settings?}`.
+`instance` identifica el arranque del servidor y también se devuelve como `X-Mesa-Instance` en las vistas previas de láser y color.
+El seguimiento compara tanto el plan como la instancia porque los números de plan se reutilizan al reiniciar.
 Fases: `idle`, `preparing`, `ready`, `starting`, `running`, `paused`, `stopping`, `stopped`, `finished`, `failed`, `unknown`.
 
 `POST /api/laser` con `X-Mesa: laser`, `X-Mesa-Plan` (debe ser el plan actual; los de color empiezan por `c`) y `X-Mesa-Action`:

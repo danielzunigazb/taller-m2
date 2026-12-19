@@ -2,6 +2,9 @@
 
 // English copy keyed by the Spanish text or numbered template.
 const englishMessages = {
+  "Espera a que se guarden los cambios antes de abrir otro proyecto.": "Wait for your changes to save before opening another project.",
+  "No se pudo abrir el proyecto guardado.": "Could not open the saved project.",
+  "No se pudo guardar. Vuelve a intentar o exporta el proyecto.": "Could not save. Try again or export the project.",
   "Gota": "Droplet",
   "Intro": "Enter",
   "Posavasos": "Coaster",
